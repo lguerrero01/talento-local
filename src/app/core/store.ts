@@ -20,7 +20,7 @@ function guestScans(): number {
 export type PlanTable = { candidate: typeof CANDIDATE_PLANS; company: typeof COMPANY_PLANS };
 const lim = (v: number | null) => (v == null ? Infinity : v);
 /** Filas de la tabla plans sobre los valores por defecto de config.ts. */
-function toPlans(rows: any[]): PlanTable {
+export function toPlans(rows: any[]): PlanTable {
   const c = structuredClone({ candidate: CANDIDATE_PLANS, company: COMPANY_PLANS });
   for (const r of rows) {
     const base = { name: r.name, price: Number(r.price) };

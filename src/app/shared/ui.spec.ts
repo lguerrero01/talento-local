@@ -1,0 +1,42 @@
+import { quoteUsd } from '../core/config';
+import { Vacancy } from '../core/models';
+import { bsFmt, initials, salary, scoreTone, timeAgo } from './ui';
+
+describe('helpers de UI', () => {
+  it('scoreTone: 70+ alto, 60-69 medio, <60 bajo (umbral del CTA a WhatsApp)', () => {
+    expect(scoreTone(70)).toBe('good');
+    expect(scoreTone(69)).toBe('mid');
+    expect(scoreTone(60)).toBe('mid');
+    expect(scoreTone(59)).toBe('low');
+    expect(scoreTone(undefined)).toBe('');
+    expect(scoreTone(8, 10)).toBe('good');
+  });
+
+  it('salary: rango, mínimo solo y a convenir', () => {
+    const v = (min?: number, max?: number) => ({ salaryMin: min, salaryMax: max }) as Vacancy;
+    expect(salary(v(300, 400))).toBe('$300 – $400 / mes');
+    expect(salary(v(300))).toBe('$300 / mes');
+    expect(salary(v())).toBe('Salario a convenir');
+  });
+
+  it('initials toma 2 palabras en mayúscula', () => {
+    expect(initials('farmacia santa rosa')).toBe('FS');
+  });
+
+  it('timeAgo en español', () => {
+    const ago = (ms: number) => new Date(Date.now() - ms).toISOString();
+    expect(timeAgo(ago(10_000))).toBe('ahora');
+    expect(timeAgo(ago(5 * 60_000))).toBe('hace 5 min');
+    expect(timeAgo(ago(3 * 3_600_000))).toBe('hace 3 h');
+    expect(timeAgo(ago(26 * 3_600_000))).toBe('ayer');
+  });
+
+  it('bsFmt usa prefijo Bs.', () => {
+    expect(bsFmt(1234.5)).toMatch(/^Bs\. 1\.?234,50$/);
+  });
+
+  it('quoteUsd: trimestral cobra 2 meses', () => {
+    expect(quoteUsd(2.99, 1)).toBe(2.99);
+    expect(quoteUsd(2.99, 3)).toBe(5.98);
+  });
+});

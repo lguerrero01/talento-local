@@ -29,6 +29,15 @@ npm start          # http://localhost:4200
 npm run build
 ```
 
+## Pruebas
+
+- **Unitarias** (auditor ATS, helpers, límites de planes): `npm run test:ci`. Corre en Chrome headless; si Chrome no está instalado, apuntar `CHROME_BIN` a un Chromium.
+- **Base de datos** (reglas de acceso, triggers, límites de plan, pagos, moderación): pegar `supabase/tests/flows.sql` en el SQL Editor. Crea usuarios de prueba sin contraseña, simula a cada uno con su JWT y al final los borra. Devuelve una fila con el resultado de cada paso.
+
+## Precios y límites
+
+Están en la tabla `plans` de Supabase. Desde ahí los leen tanto la base como la app. Para cambiar un precio o un límite, se edita esa tabla. Los valores de `config.ts` son solo los iniciales.
+
 ## Publicar en GitHub Pages
 
 ```bash

@@ -141,7 +141,7 @@ create trigger on_auth_user_created after insert on auth.users
 
 /** Solo admin cambia rol, plan, vencimiento o el sello de verificada. */
 create or replace function public.protect_profile() returns trigger
-language plpgsql security definer set search_path = public as $$
+language plpgsql set search_path = public as $$ -- sin security definer: current_user debe ser quien hace el update
 begin
   if not is_admin() and current_user = 'authenticated' then
     new.role := old.role;

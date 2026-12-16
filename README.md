@@ -1,6 +1,6 @@
 # Talento Local
 
-Plataforma de empleo hiperlocal con Auditor ATS integrado. Esta es la versión web (Angular 20) en modo demo: los datos viven en el `localStorage` del navegador.
+Plataforma de empleo hiperlocal con Auditor ATS integrado. Esta es la versión web (Angular 20), con Supabase para cuentas, datos, archivos y tiempo real.
 
 ## Qué incluye
 
@@ -9,13 +9,13 @@ Plataforma de empleo hiperlocal con Auditor ATS integrado. Esta es la versión w
 - **Empresa:** publica vacantes, ordena a los postulantes por puntaje ATS, cambia su estado con un clic, chat, feedback y búsqueda activa (Plan Corporativo).
 - **Planes y pagos:** gratis / Pro y Emprendedor / Pyme / Corporativo, Pago Móvil en Bs a tasa BCV y un panel de admin para aprobar pagos.
 
-## Cuentas de demo
+## Supabase
 
-| Rol | Correo | Clave |
-|---|---|---|
-| Candidata | demo@talento.local | demo123 |
-| Empresa | empresa@talento.local | demo123 |
-| Admin | admin@talento.local | admin123 |
+1. Crear un proyecto en Supabase y correr `supabase/schema.sql` completo en el SQL Editor. El archivo se puede volver a correr sin romper nada. Crea las tablas, las reglas de acceso (RLS), los triggers con las reglas de negocio, el bucket privado `cvs` y 12 vacantes de ejemplo.
+2. En Authentication → Sign In / Providers, apagar "Confirm email" si se quiere entrar sin confirmar el correo.
+3. Poner la URL del proyecto y la clave publicable en `supabaseUrl` y `supabaseKey` de `src/app/core/config.ts`. La clave publicable es pública por diseño. Nunca poner la clave secreta en el frontend.
+
+Quien se registre con el correo de admin definido en el trigger `handle_new_user` queda como administrador y puede aprobar pagos.
 
 ## Configuración
 

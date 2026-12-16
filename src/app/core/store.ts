@@ -74,8 +74,10 @@ export class Store {
   readonly toast = signal<{ text: string; kind: 'ok' | 'error' } | null>(null);
   /** Se resuelve cuando ya se conoce la sesión y se cargaron los datos iniciales. */
   readonly ready: Promise<void>;
+  /** true mientras se carga una sesión y sus datos (primera carga, entrar, salir): la UI muestra skeletons. */
+  readonly loading = signal(true);
   private refreshTimer?: ReturnType<typeof setTimeout>;
-  private loading?: Promise<void>;
+  private pending?: Promise<void>;
   private channel?: RealtimeChannel;
 
   private readonly usersById = computed(() => new Map(this.db().users.map((u) => [u.id, u])));
@@ -102,10 +104,14 @@ export class Store {
 
   /** Única vía para cambiar de sesión: recarga una vez aunque lleguen varios avisos con el mismo usuario. */
   private setSession(id: string | null): Promise<void> {
-    if (this.loading && id === this.sessionId()) return this.loading;
+    if (this.pending && id === this.sessionId()) return this.pending;
     this.sessionId.set(id);
     this.listen(id);
-    return (this.loading = this.refresh());
+    this.loading.set(true);
+    const pending = (this.pending = this.refresh().finally(() => {
+      if (this.pending === pending) this.loading.set(false);
+    }));
+    return pending;
   }
 
   /** Tiempo real solo con sesión: cualquier cambio visible para este usuario recarga los datos. */

@@ -1,21 +1,25 @@
-<a class="skip" href="#main">Saltar al contenido</a>
+<a class="skip" href="#main" (click)="$event.preventDefault(); main.focus()">Saltar al contenido</a>
 
-<header class="nav">
+<header class="nav" [class.menu-open]="menuOpen()">
+  @if (busy()) { <div class="progress" role="progressbar" aria-label="Cargando"></div> }
   <div class="container nav-inner">
-    <a routerLink="/" class="brand" aria-label="Talento Local, inicio">
+    <a routerLink="/" class="brand" aria-label="Talento Local, inicio" (click)="menuOpen.set(false)">
       <span class="logo"><app-icon name="pin" [size]="18" /></span>
       <span>Talento<b>Local</b></span>
     </a>
 
-    <nav class="links" [class.open]="menuOpen()" aria-label="Principal" (click)="menuOpen.set(false)">
-      <a routerLink="/empleos" routerLinkActive="active">Empleos</a>
-      <a routerLink="/ats" routerLinkActive="active">Auditor ATS</a>
-      <a routerLink="/planes" routerLinkActive="active">Planes</a>
-      @if (store.user(); as u) {
+    <nav id="menu" class="links" [class.open]="menuOpen()" aria-label="Principal" (click)="menuOpen.set(false)">
+      <a routerLink="/empleos" routerLinkActive="active"><app-icon name="briefcase" [size]="18" class="mi" /> Empleos</a>
+      <a routerLink="/ats" routerLinkActive="active"><app-icon name="sparkles" [size]="18" class="mi" /> Auditor ATS</a>
+      <a routerLink="/planes" routerLinkActive="active"><app-icon name="star" [size]="18" class="mi" /> Planes</a>
+      <span class="sep" aria-hidden="true"></span>
+      @if (store.loading()) {
+        <span class="sk nav-sk"></span><span class="sk nav-sk wide"></span>
+      } @else if (store.user(); as u) {
         <a [routerLink]="store.homeUrl()" routerLinkActive="active" class="panel-link">
           <app-icon [name]="u.role === 'empresa' ? 'building' : 'user'" [size]="18" />
           {{ u.role === 'empresa' ? 'Mi empresa' : u.role === 'admin' ? 'Admin' : 'Mi panel' }}
-          @if (store.unread()) { <span class="badge-count">{{ store.unread() }}</span> }
+          @if (store.unread()) { <span class="badge-count" [attr.aria-label]="store.unread() + ' alertas sin leer'">{{ store.unread() }}</span> }
         </a>
         <button class="btn btn-ghost btn-sm" (click)="logout()"><app-icon name="logout" [size]="18" /> Salir</button>
       } @else {
@@ -24,28 +28,50 @@
       }
     </nav>
 
-    <button class="btn btn-ghost burger" (click)="menuOpen.set(!menuOpen())" [attr.aria-expanded]="menuOpen()" aria-label="Abrir menú">
+    <button class="btn btn-ghost burger" (click)="menuOpen.set(!menuOpen())" [attr.aria-expanded]="menuOpen()" aria-controls="menu"
+      [attr.aria-label]="menuOpen() ? 'Cerrar menú' : 'Abrir menú'">
       <app-icon [name]="menuOpen() ? 'x' : 'menu'" />
     </button>
   </div>
 </header>
+@if (menuOpen()) { <div class="scrim" (click)="menuOpen.set(false)" animate.leave="scrim-out"></div> }
 
-<main id="main">
+<main id="main" #main tabindex="-1">
   <router-outlet />
 </main>
 
 <footer class="footer">
-  <div class="container footer-inner">
-    <div>
-      <div class="brand"><span class="logo"><app-icon name="pin" [size]="18" /></span><span>Talento<b>Local</b></span></div>
-      <p class="muted small">Empleo hiperlocal con auditor ATS. Un proyecto de Curriculum Digitales Ve.</p>
+  <div class="container">
+    <div class="footer-grid">
+      <div class="about">
+        <div class="brand"><span class="logo"><app-icon name="pin" [size]="18" /></span><span>Talento<b>Local</b></span></div>
+        <p>Empleo hiperlocal con auditor ATS. Vacantes reales de tu ciudad y un CV que sí pasa los filtros.</p>
+        <span class="chip chip-gray"><app-icon name="shield" [size]="14" /> Pago Móvil a tasa BCV</span>
+      </div>
+      <nav aria-label="Candidatos">
+        <p class="fh">Candidatos</p>
+        <a routerLink="/empleos">Buscar empleos</a>
+        <a routerLink="/ats">Evaluar mi CV</a>
+        <a routerLink="/planes">Plan Pro</a>
+      </nav>
+      <nav aria-label="Empresas">
+        <p class="fh">Empresas</p>
+        <a routerLink="/registro" [queryParams]="{ rol: 'empresa' }">Publicar vacante</a>
+        <a routerLink="/planes" [queryParams]="{ para: 'empresas' }">Planes para empresas</a>
+      </nav>
     </div>
-    <p class="small muted mb-0">© Talento Local · Venezuela</p>
+    <div class="footer-bottom">
+      <span>© {{ year }} Talento Local · Venezuela</span>
+      <span>Un proyecto de Curriculum Digitales Ve</span>
+    </div>
   </div>
 </footer>
 
-@if (store.toast(); as t) {
-  <div class="toast" [class.err]="t.kind === 'error'" role="status" aria-live="polite">
-    <app-icon [name]="t.kind === 'error' ? 'alert' : 'checkCircle'" /> {{ t.text }}
-  </div>
-}
+<div class="toasts" role="status" aria-live="polite">
+  @for (t of store.toast() ? [store.toast()!] : []; track t) {
+    <div class="toast" [class.err]="t.kind === 'error'" animate.leave="toast-out">
+      <span class="ti"><app-icon [name]="t.kind === 'error' ? 'alert' : 'checkCircle'" [size]="18" /></span>
+      <span class="tt">{{ t.text }}</span>
+    </div>
+  }
+</div>

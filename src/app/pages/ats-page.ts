@@ -1,4 +1,4 @@
-import { Component, inject, signal } from '@angular/core';
+import { Component, effect, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { AtsService, SAMPLE_CV } from '../core/ats';
@@ -6,7 +6,7 @@ import { AREA_NAMES, CONFIG, PRO_PRICE } from '../core/config';
 import { AtsResult } from '../core/models';
 import { Store } from '../core/store';
 import { Icon } from '../shared/icon';
-import { Score, TONE_CHIP, TONE_LABEL, scoreTone } from '../shared/ui';
+import { Score, TONE_CHIP, TONE_LABEL, scoreTone, smoothScroll } from '../shared/ui';
 
 @Component({
   selector: 'app-ats-page',
@@ -14,13 +14,13 @@ import { Score, TONE_CHIP, TONE_LABEL, scoreTone } from '../shared/ui';
   template: `
     <div class="container narrow">
       <div class="page-head center">
-        <span class="chip chip-pro"><app-icon name="sparkles" [size]="14" /> Auditor ATS</span>
-        <h1>Evalúa tu CV en segundos</h1>
-        <p class="mx">Analizamos tu CV con la misma lógica que usan los filtros automáticos de las empresas: 8 criterios, 90 puntos.</p>
+        <span class="chip chip-pro rise"><app-icon name="sparkles" [size]="14" /> Auditor ATS</span>
+        <h1 class="rise" style="--i:1">Evalúa tu CV en segundos</h1>
+        <p class="mx rise" style="--i:2">Analizamos tu CV con la misma lógica que usan los filtros automáticos de las empresas: 8 criterios, 90 puntos.</p>
       </div>
 
       @if (!result()) {
-        <div class="card upload-card">
+        <div class="card upload-card rise" style="--i:3">
           <label class="field">
             <span class="label">Área profesional a evaluar</span>
             <select class="select" [(ngModel)]="area">
@@ -30,50 +30,58 @@ import { Score, TONE_CHIP, TONE_LABEL, scoreTone } from '../shared/ui';
           </label>
 
           @if (store.canScan()) {
-            <label class="drop" [class.over]="over()" (dragover)="$event.preventDefault(); over.set(true)" (dragleave)="over.set(false)" (drop)="onDrop($event)">
+            <label class="drop" [class.over]="over()" [class.busy]="busy()" (dragover)="$event.preventDefault(); over.set(true)" (dragleave)="over.set(false)" (drop)="onDrop($event)">
               <input type="file" accept=".pdf,.docx" class="sr-only" (change)="onFile($event)" [disabled]="busy()" />
               @if (busy()) {
-                <span class="spinner" aria-hidden="true"></span>
-                <b>Analizando tu CV…</b>
+                <span class="scan" aria-hidden="true"><app-icon name="file" [size]="34" /><span class="beam"></span></span>
+                <b role="status">Analizando tu CV…</b>
+                <span class="small muted">Revisando estructura, palabras clave y legibilidad</span>
               } @else {
                 <span class="ic"><app-icon name="upload" [size]="28" /></span>
-                <b>Arrastra tu CV aquí o haz clic para subirlo</b>
-                <span class="small muted">PDF o DOCX · máximo 5 MB · se procesa en tu navegador, no se sube a ningún servidor</span>
+                <b>Arrastra tu CV aquí o <u>elige un archivo</u></b>
+                <span class="small muted">PDF o DOCX · máximo 5 MB</span>
+                <span class="fmt"><span>PDF</span><span>DOCX</span></span>
               }
             </label>
-            @if (error()) { <p class="error center">{{ error() }}</p> }
-            <button class="btn btn-ghost" (click)="sample()" [disabled]="busy()"><app-icon name="file" [size]="18" /> Probar con un CV de ejemplo</button>
+            @if (error()) { <p class="error center mb-0" role="alert">{{ error() }}</p> }
+            <button class="btn btn-ghost sample" (click)="sample()" [disabled]="busy()"><app-icon name="file" [size]="18" /> Probar con un CV de ejemplo</button>
             @if (!store.isPro()) { <p class="xs muted center mb-0">El plan gratis incluye 1 escaneo. Pro: escaneos ilimitados.</p> }
           } @else {
-            <div class="alert alert-info">
-              <app-icon name="lock" />
+            <div class="locked-box">
+              <span class="lk" aria-hidden="true"><app-icon name="lock" [size]="24" /></span>
               <div>
-                <b>Ya usaste tu escaneo gratis.</b>
-                <p class="small mb-0">Hazte Pro para escanear sin límite y ver el reporte completo, o pide a nuestro equipo que optimice tu CV.</p>
-                <div class="row" style="margin-top:12px">
-                  @if (store.user()) { <a routerLink="/planes" class="btn btn-pro btn-sm">Ver Plan Pro · \${{ proPrice }}</a> }
+                <h3>Ya usaste tu escaneo gratis</h3>
+                <p class="small muted">Hazte Pro para escanear sin límite y ver el reporte completo, o pide a nuestro equipo que optimice tu CV.</p>
+                <div class="row">
+                  @if (store.user()) { <a routerLink="/planes" class="btn btn-pro btn-sm"><app-icon name="zap" [size]="16" /> Ver Plan Pro · \${{ proPrice }}</a> }
                   @else { <a routerLink="/registro" class="btn btn-primary btn-sm">Crear cuenta</a> }
-                  <a [href]="whatsapp(store.user()?.ats?.total)" target="_blank" rel="noopener" class="btn btn-cta btn-sm">Optimizar mi CV</a>
+                  <a [href]="whatsapp(store.user()?.ats?.total)" target="_blank" rel="noopener" class="btn btn-cta btn-sm"><app-icon name="message" [size]="16" /> Optimizar mi CV</a>
                 </div>
               </div>
             </div>
-            @if (store.user()?.ats?.criteria?.length) { <button class="btn btn-outline" (click)="result.set(store.user()!.ats!)">Ver mi último resultado</button> }
+            @if (store.user()?.ats?.criteria?.length) { <button class="btn btn-outline" (click)="result.set(store.user()!.ats!)"><app-icon name="eye" [size]="18" /> Ver mi último resultado</button> }
           }
         </div>
+
+        <ul class="trust">
+          <li class="rise" style="--i:4"><span class="t-ic"><app-icon name="lock" [size]="18" /></span><span><b>Privado</b><span class="xs muted block">Se lee en tu navegador</span></span></li>
+          <li class="rise" style="--i:5"><span class="t-ic"><app-icon name="sliders" [size]="18" /></span><span><b>8 criterios</b><span class="xs muted block">La rúbrica de los ATS</span></span></li>
+          <li class="rise" style="--i:6"><span class="t-ic"><app-icon name="zap" [size]="18" /></span><span><b>En segundos</b><span class="xs muted block">Con qué corregir</span></span></li>
+        </ul>
       } @else {
         @let r = result()!;
-        <div class="card summary">
+        <div class="card summary rise" [class]="'t-' + tone(r.total)">
           <app-score [score]="r.total" [max]="r.max" />
           <div class="sum-text">
             <span [class]="toneChip[tone(r.total)]">{{ toneLabel[tone(r.total)] }}</span>
             <h2>{{ r.total }} de {{ r.max }} puntos</h2>
-            <p class="muted small mb-0">{{ r.fileName }} · {{ r.pages }} pág. · {{ r.words }} palabras · {{ r.area }}</p>
+            <p class="muted small mb-0"><app-icon name="file" [size]="14" /> {{ r.fileName }} · {{ r.pages }} pág. · {{ r.words }} palabras · {{ r.area }}</p>
           </div>
         </div>
 
         @if (r.total < threshold) {
-          <div class="card upsell">
-            <app-icon name="alert" [size]="28" />
+          <div class="card upsell rise" style="--i:1">
+            <span class="up-ic" aria-hidden="true"><app-icon name="alert" [size]="24" /></span>
             <div>
               <h3>Tu CV tiene bajo impacto para los filtros de las empresas</h3>
               <p class="mb-0">Mejora tus posibilidades antes de postularte. Nuestro equipo lo reescribe y diseña para superar <b>80/90</b> en el escáner.</p>
@@ -84,14 +92,15 @@ import { Score, TONE_CHIP, TONE_LABEL, scoreTone } from '../shared/ui';
           </div>
         }
 
+        <h2 class="sec-t">Desglose por criterio</h2>
         <div class="criteria">
-          @for (c of r.criteria; track c.key) {
-            <div class="card crit">
-              <div class="row between">
+          @for (c of r.criteria; track c.key; let i = $index) {
+            <div class="card crit rise" [style.--i]="i + 2">
+              <div class="row between nowrap">
                 <h3 class="mb-0">{{ c.label }}</h3>
-                <b [class]="'tone-' + tone(c.score, c.max)">{{ c.score }}/{{ c.max }}</b>
+                <b [class]="'score tone-' + tone(c.score, c.max)">{{ c.score }}<small>/{{ c.max }}</small></b>
               </div>
-              <div class="bar"><span [style.width.%]="(c.score / c.max) * 100" [class]="tone(c.score, c.max)"></span></div>
+              <div class="bar"><span [style.width.%]="(c.score / c.max) * 100" [style.--i]="i" [class]="tone(c.score, c.max)"></span></div>
               <ul class="finds">
                 @for (g of store.isPro() ? c.good : c.good.slice(0, 1); track g) { <li class="ok"><app-icon name="checkCircle" [size]="16" /> {{ g }}</li> }
                 @if (store.isPro()) {
@@ -105,12 +114,12 @@ import { Score, TONE_CHIP, TONE_LABEL, scoreTone } from '../shared/ui';
         </div>
 
         @if (!store.isPro()) {
-          <div class="card pro-cta">
+          <div class="pro-cta reveal">
             <div>
               <h3>Desbloquea el reporte completo</h3>
-              <p class="small muted mb-0">Sugerencias palabra por palabra, escaneos ilimitados e insignia "Destacado" ante las empresas.</p>
+              <p class="small mb-0">Sugerencias palabra por palabra, escaneos ilimitados e insignia "Destacado" ante las empresas.</p>
             </div>
-            <a [routerLink]="store.user() ? '/planes' : '/registro'" class="btn btn-pro">Hazte Pro · \${{ proPrice }}/mes</a>
+            <a [routerLink]="store.user() ? '/planes' : '/registro'" class="btn btn-light">Hazte Pro · \${{ proPrice }}/mes <app-icon name="arrowRight" [size]="18" /></a>
           </div>
         }
 
@@ -125,34 +134,70 @@ import { Score, TONE_CHIP, TONE_LABEL, scoreTone } from '../shared/ui';
     </div>
   `,
   styles: `
-    .narrow { max-width: 860px; }
+    .narrow { max-width: 880px; }
+    .page-head .chip { margin-bottom: 14px; }
     .mx { margin-inline: auto; }
-    .upload-card { display: flex; flex-direction: column; gap: 16px; padding: 24px; }
-    .drop { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; text-align: center; min-height: 220px; padding: 24px;
-      border: 2px dashed var(--border-strong); border-radius: var(--radius); background: var(--bg); cursor: pointer; transition: border-color .18s, background-color .18s; }
-    .drop:hover, .drop.over, .drop:focus-within { border-color: var(--primary); background: var(--primary-50); }
-    .ic { width: 56px; height: 56px; border-radius: 50%; background: #fff; color: var(--primary); display: grid; place-items: center; border: 1px solid var(--border-strong); }
-    .spinner { width: 40px; height: 40px; border: 4px solid var(--primary-50); border-top-color: var(--primary); border-radius: 50%; animation: spin .8s linear infinite; }
-    @keyframes spin { to { transform: rotate(360deg); } }
-    .summary { display: flex; flex-wrap: wrap; align-items: center; gap: 24px; padding: 24px; }
-    .sum-text h2 { margin: 8px 0 4px; }
-    .upsell { margin-top: 16px; display: flex; flex-direction: column; gap: 12px; background: var(--warn-50); border-color: #fde68a; color: #78350f; }
-    .upsell h3 { color: #78350f; margin-bottom: 4px; }
-    @media (min-width: 900px) { .upsell { flex-direction: row; align-items: center; } }
+    .upload-card { display: flex; flex-direction: column; gap: 18px; padding: 24px; box-shadow: var(--shadow-md); }
+    @media (min-width: 768px) { .upload-card { padding: 32px; } }
+    .drop { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; text-align: center; min-height: 240px; padding: 28px 20px;
+      border: 2px dashed var(--border-strong); border-radius: 20px; cursor: pointer;
+      background: radial-gradient(70% 90% at 50% 0%, var(--tint), transparent 70%), var(--surface-2);
+      transition: border-color .2s, background-color .2s, transform .3s var(--ease-out), box-shadow .3s; }
+    .drop:hover, .drop.over, .drop:focus-within { border-color: var(--link); box-shadow: var(--ring); }
+    .drop.over { transform: scale(1.015); }
+    .drop.busy { cursor: progress; border-style: solid; border-color: var(--tint-border); }
+    .drop b { font-size: 1.0625rem; color: var(--heading); }
+    .drop u { color: var(--link); text-underline-offset: 3px; }
+    .ic { width: 64px; height: 64px; border-radius: 20px; background: var(--surface); color: var(--link); display: grid; place-items: center;
+      border: 1px solid var(--tint-border); box-shadow: var(--shadow-md); margin-bottom: 6px; transition: transform .4s var(--ease-spring); }
+    .drop:hover .ic, .drop.over .ic { transform: translateY(-4px) rotate(-4deg); }
+    .fmt { display: flex; gap: 6px; margin-top: 4px; }
+    .fmt span { font-size: .6875rem; font-weight: 800; letter-spacing: .06em; padding: 3px 8px; border-radius: 6px; background: var(--surface); border: 1px solid var(--border); color: var(--muted); }
+    .scan { position: relative; width: 72px; height: 84px; border-radius: 14px; display: grid; place-items: center; color: var(--link); overflow: hidden;
+      background: var(--surface); border: 1px solid var(--tint-border); box-shadow: var(--shadow-md); margin-bottom: 8px; }
+    .beam { position: absolute; left: 0; right: 0; top: 0; height: 30%; background: linear-gradient(180deg, transparent, rgb(14 165 233 / .35)); border-bottom: 2px solid var(--secondary);
+      animation: beam 1.3s ease-in-out infinite alternate; }
+    @keyframes beam { from { translate: 0 -100%; } to { translate: 0 330%; } }
+    .sample { align-self: center; }
+    .locked-box { display: flex; gap: 16px; align-items: flex-start; padding: 18px; border-radius: 16px; background: var(--pro-tint); border: 1px solid var(--pro-border); }
+    .locked-box h3 { margin: 0 0 4px; color: var(--pro-ink); }
+    .lk { width: 48px; height: 48px; border-radius: 14px; display: grid; place-items: center; background: var(--surface); color: var(--pro-ink); flex-shrink: 0; box-shadow: var(--shadow-sm); }
+    .trust { list-style: none; padding: 0; margin: 20px 0 0; display: grid; gap: 10px; grid-template-columns: 1fr; }
+    @media (min-width: 640px) { .trust { grid-template-columns: repeat(3, 1fr); } }
+    .trust li { display: flex; gap: 12px; align-items: center; padding: 12px 14px; border-radius: 14px; background: var(--surface); border: 1px solid var(--border); }
+    .trust b { font-size: .9375rem; }
+    .t-ic { width: 38px; height: 38px; border-radius: 12px; display: grid; place-items: center; background: var(--tint); color: var(--link); flex-shrink: 0; }
+
+    .summary { display: flex; flex-wrap: wrap; align-items: center; gap: 24px; padding: 28px; box-shadow: var(--shadow-md);
+      background: radial-gradient(80% 140% at 0% 0%, var(--tone-bg, var(--tint)), transparent 60%), var(--surface); }
+    .summary.t-good { --tone-bg: var(--cta-tint); } .summary.t-mid { --tone-bg: var(--warn-tint); } .summary.t-low { --tone-bg: var(--danger-tint); }
+    .sum-text { flex: 1; min-width: 200px; }
+    .sum-text h2 { margin: 10px 0 4px; }
+    .sum-text app-icon { vertical-align: -2px; }
+    .upsell { margin-top: 16px; display: flex; flex-direction: column; gap: 14px; background: var(--warn-tint); border-color: var(--warn-border); color: var(--warn-tint-ink); }
+    .upsell h3 { color: inherit; margin-bottom: 4px; }
+    .up-ic { width: 44px; height: 44px; border-radius: 12px; display: grid; place-items: center; background: var(--surface); color: var(--warn-ink); flex-shrink: 0; }
+    @media (min-width: 900px) { .upsell { flex-direction: row; align-items: center; } .upsell .btn { flex: 0 0 290px; } }
     .upsell .btn { white-space: normal; text-align: center; }
-    .criteria { display: grid; gap: 12px; margin-top: 16px; }
+    .sec-t { font-size: 1.25rem; margin: 32px 0 14px; }
+    .criteria { display: grid; gap: 12px; }
     @media (min-width: 768px) { .criteria { grid-template-columns: 1fr 1fr; } }
-    .crit { display: flex; flex-direction: column; gap: 10px; }
+    .crit { display: flex; flex-direction: column; gap: 12px; }
     .crit h3 { font-size: 1rem; }
-    .finds { list-style: none; padding: 0; margin: 0; display: grid; gap: 6px; font-size: .875rem; }
+    .nowrap { flex-wrap: nowrap; }
+    .score { font-size: 1.125rem; white-space: nowrap; } .score small { font-size: .8125rem; color: var(--muted); }
+    .finds { list-style: none; padding: 0; margin: 0; display: grid; gap: 8px; font-size: .875rem; }
     .finds li { display: flex; gap: 8px; align-items: flex-start; }
     .finds app-icon { margin-top: 2px; }
-    .ok app-icon { color: var(--cta); }
-    .bad app-icon { color: var(--warn); }
-    .locked { color: var(--pro); font-weight: 600; }
-    .pro-cta { margin-top: 16px; display: flex; flex-wrap: wrap; gap: 16px; align-items: center; justify-content: space-between; background: var(--pro-50); border-color: #ddd6fe; }
-    .pro-cta h3 { color: var(--pro); margin-bottom: 4px; }
-    .actions { margin: 24px 0; justify-content: center; }
+    .ok app-icon { color: var(--cta-ink); }
+    .bad app-icon { color: var(--warn-ink); }
+    .locked { color: var(--pro-ink); font-weight: 700; padding: 8px 10px; border-radius: 10px; background: var(--pro-tint); }
+    .pro-cta { margin-top: 20px; display: flex; flex-wrap: wrap; gap: 16px; align-items: center; justify-content: space-between; padding: 24px;
+      border-radius: var(--radius-lg); color: #ede9fe; background: radial-gradient(70% 140% at 100% 0%, rgb(14 165 233 / .35), transparent 60%), linear-gradient(135deg, #6d28d9, #4c1d95);
+      box-shadow: 0 20px 40px -16px rgb(76 29 149 / .6); }
+    .pro-cta h3 { color: #fff; margin-bottom: 4px; }
+    .pro-cta .btn-light { --btn-ink: #5b21b6; }
+    .actions { margin: 28px 0; justify-content: center; }
   `,
 })
 export class AtsPage {
@@ -169,6 +214,14 @@ export class AtsPage {
   toneChip = TONE_CHIP;
   toneLabel = TONE_LABEL;
   proPrice = PRO_PRICE;
+
+  constructor() {
+    // El resultado reemplaza al formulario: se sube para que se vea el puntaje animándose.
+    effect(() => {
+      if (!this.result()) return;
+      smoothScroll(0);
+    });
+  }
 
   whatsapp(score?: number) {
     const msg = score != null

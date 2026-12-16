@@ -10,81 +10,147 @@ import { Icon } from '../shared/icon';
   selector: 'app-auth',
   imports: [FormsModule, RouterLink, Icon],
   template: `
-    <div class="container wrap">
-      <div class="card box">
-        @if (mode() === 'login') {
-          <h1>Entrar</h1>
-          <p class="muted">Accede a tu panel para seguir tus postulaciones.</p>
-          <form class="stack" #f="ngForm" (ngSubmit)="login(f)">
-            <div class="field">
-              <label for="email">Correo</label>
-              <input id="email" class="input" type="email" name="email" ngModel required autocomplete="email" />
-            </div>
-            <div class="field">
-              <label for="pass">Contraseña</label>
-              <input id="pass" class="input" type="password" name="password" ngModel required autocomplete="current-password" />
-            </div>
-            @if (error()) { <p class="error mb-0" role="alert">{{ error() }}</p> }
-            <button class="btn btn-primary btn-block" type="submit" [disabled]="busy()">{{ busy() ? 'Entrando…' : 'Entrar' }}</button>
-          </form>
-          <p class="small center">¿No tienes cuenta? <a routerLink="/registro">Créala gratis</a></p>
-        } @else {
-          <span class="chip">Paso 1 de 2 · Registro rápido</span>
-          <h1>Crea tu cuenta gratis</h1>
-          <div class="seg" role="tablist" aria-label="Tipo de cuenta">
-            <button role="tab" [attr.aria-selected]="role() === 'candidato'" [class.on]="role() === 'candidato'" (click)="role.set('candidato')"><app-icon name="user" [size]="18" /> Busco empleo</button>
-            <button role="tab" [attr.aria-selected]="role() === 'empresa'" [class.on]="role() === 'empresa'" (click)="role.set('empresa')"><app-icon name="building" [size]="18" /> Soy empresa</button>
+    <div class="container form-wrap">
+      <div class="shell rise">
+        <aside class="brand-panel">
+          <span class="logo" aria-hidden="true"><app-icon name="pin" [size]="22" /></span>
+          @if (mode() === 'register' && role() === 'empresa') {
+            <h2>Contrata talento de tu zona</h2>
+            <ul>
+              <li><app-icon name="checkCircle" [size]="18" /> Primera vacante gratis</li>
+              <li><app-icon name="checkCircle" [size]="18" /> Postulantes ordenados por puntaje ATS</li>
+              <li><app-icon name="checkCircle" [size]="18" /> Chat sin exponer tu número</li>
+            </ul>
+          } @else {
+            <h2>Tu próximo empleo está cerca</h2>
+            <ul>
+              <li><app-icon name="checkCircle" [size]="18" /> Vacantes reales de tu ciudad</li>
+              <li><app-icon name="checkCircle" [size]="18" /> Auditor ATS para tu CV</li>
+              <li><app-icon name="checkCircle" [size]="18" /> Sigue cada postulación en tiempo real</li>
+            </ul>
+          }
+          <div class="mock" aria-hidden="true">
+            <div class="mock-row"><span class="m-av"></span><span class="m-l"></span></div>
+            <div class="mock-st"><span class="on"></span><span class="on"></span><span class="on"></span><span></span><span></span></div>
+            <p>Tu CV fue visto · En revisión</p>
           </div>
-          <form class="stack" #f="ngForm" (ngSubmit)="register(f)">
-            @if (role() === 'empresa') {
+        </aside>
+
+        <div class="box">
+          @if (mode() === 'login') {
+            <h1>Bienvenido de vuelta</h1>
+            <p class="muted mb-0">Entra para seguir tus postulaciones.</p>
+            <form class="stack" #f="ngForm" (ngSubmit)="login(f)">
               <div class="field">
-                <label for="cname">Nombre de la empresa</label>
-                <input id="cname" class="input" name="companyName" ngModel required />
+                <label for="email">Correo</label>
+                <input id="email" class="input" type="email" name="email" ngModel required autocomplete="email" inputmode="email" placeholder="tu@correo.com" />
               </div>
-              <div class="grid-2">
-                <div class="field">
-                  <label for="rif">RIF</label>
-                  <input id="rif" class="input" name="rif" ngModel required placeholder="J-12345678-9" />
-                </div>
-                <div class="field">
-                  <label for="ccity">Ciudad</label>
-                  <select id="ccity" class="select" name="city" ngModel required>
-                    @for (c of cities; track c) { <option [value]="c">{{ c }}</option> }
-                  </select>
+              <div class="field">
+                <label for="pass">Contraseña</label>
+                <div class="pw">
+                  <input id="pass" class="input" [type]="showPass() ? 'text' : 'password'" name="password" ngModel required autocomplete="current-password" />
+                  <button type="button" class="eye" (click)="showPass.set(!showPass())" [attr.aria-label]="showPass() ? 'Ocultar contraseña' : 'Mostrar contraseña'" [attr.aria-pressed]="showPass()">
+                    <app-icon [name]="showPass() ? 'eyeOff' : 'eye'" [size]="18" />
+                  </button>
                 </div>
               </div>
-            }
-            <div class="field">
-              <label for="name">{{ role() === 'empresa' ? 'Nombre del reclutador' : 'Nombre y apellido' }}</label>
-              <input id="name" class="input" name="name" ngModel required minlength="3" autocomplete="name" />
+              @if (error()) { <p class="err-box" role="alert"><app-icon name="alert" [size]="16" /> {{ error() }}</p> }
+              <button class="btn btn-primary btn-block btn-lg" type="submit" [class.loading]="busy()" [disabled]="busy()">Entrar</button>
+            </form>
+            <p class="small center mb-0 alt">¿No tienes cuenta? <a routerLink="/registro">Créala gratis</a></p>
+          } @else {
+            <div class="progress-steps" aria-hidden="true"><span class="on"></span><span></span></div>
+            <p class="eyebrow mb-0">Paso 1 de 2 · Registro rápido</p>
+            <h1>Crea tu cuenta gratis</h1>
+            <div class="seg" role="tablist" aria-label="Tipo de cuenta">
+              <button type="button" role="tab" [attr.aria-selected]="role() === 'candidato'" [class.on]="role() === 'candidato'" (click)="role.set('candidato')"><app-icon name="user" [size]="18" /> Busco empleo</button>
+              <button type="button" role="tab" [attr.aria-selected]="role() === 'empresa'" [class.on]="role() === 'empresa'" (click)="role.set('empresa')"><app-icon name="building" [size]="18" /> Soy empresa</button>
             </div>
-            <div class="field">
-              <label for="remail">Correo</label>
-              <input id="remail" class="input" type="email" name="email" ngModel required email autocomplete="email" />
-            </div>
-            <div class="field">
-              <label for="phone">Teléfono</label>
-              <input id="phone" class="input" type="tel" name="phone" ngModel required pattern="[0-9+\\-\\s]{10,15}" placeholder="0412-123-4567" autocomplete="tel" />
-            </div>
-            <div class="field">
-              <label for="rpass">Contraseña</label>
-              <input id="rpass" class="input" type="password" name="password" ngModel required minlength="6" autocomplete="new-password" />
-              <span class="hint">Mínimo 6 caracteres.</span>
-            </div>
-            @if (error()) { <p class="error mb-0" role="alert">{{ error() }}</p> }
-            <button class="btn btn-cta btn-block" type="submit" [disabled]="busy()">{{ busy() ? 'Creando…' : 'Crear cuenta' }}</button>
-          </form>
-          <p class="small center">¿Ya tienes cuenta? <a routerLink="/entrar">Entrar</a></p>
-        }
+            <form class="stack" #f="ngForm" (ngSubmit)="register(f)">
+              @if (role() === 'empresa') {
+                <div class="field rise">
+                  <label for="cname">Nombre de la empresa</label>
+                  <input id="cname" class="input" name="companyName" ngModel required autocomplete="organization" />
+                </div>
+                <div class="grid-2 rise" style="--i:1">
+                  <div class="field">
+                    <label for="rif">RIF</label>
+                    <input id="rif" class="input" name="rif" ngModel required placeholder="J-12345678-9" />
+                  </div>
+                  <div class="field">
+                    <label for="ccity">Ciudad</label>
+                    <select id="ccity" class="select" name="city" ngModel required>
+                      @for (c of cities; track c) { <option [value]="c">{{ c }}</option> }
+                    </select>
+                  </div>
+                </div>
+              }
+              <div class="field">
+                <label for="name">{{ role() === 'empresa' ? 'Nombre del reclutador' : 'Nombre y apellido' }}</label>
+                <input id="name" class="input" name="name" ngModel required minlength="3" autocomplete="name" />
+              </div>
+              <div class="field">
+                <label for="remail">Correo</label>
+                <input id="remail" class="input" type="email" name="email" ngModel required email autocomplete="email" inputmode="email" placeholder="tu@correo.com" />
+              </div>
+              <div class="field">
+                <label for="phone">Teléfono</label>
+                <input id="phone" class="input" type="tel" name="phone" ngModel required pattern="[0-9+\\-\\s]{10,15}" placeholder="0412-123-4567" autocomplete="tel" />
+              </div>
+              <div class="field">
+                <label for="rpass">Contraseña</label>
+                <div class="pw">
+                  <input id="rpass" class="input" [type]="showPass() ? 'text' : 'password'" name="password" ngModel required minlength="6" autocomplete="new-password" />
+                  <button type="button" class="eye" (click)="showPass.set(!showPass())" [attr.aria-label]="showPass() ? 'Ocultar contraseña' : 'Mostrar contraseña'" [attr.aria-pressed]="showPass()">
+                    <app-icon [name]="showPass() ? 'eyeOff' : 'eye'" [size]="18" />
+                  </button>
+                </div>
+                <span class="hint">Mínimo 6 caracteres.</span>
+              </div>
+              @if (error()) { <p class="err-box" role="alert"><app-icon name="alert" [size]="16" /> {{ error() }}</p> }
+              <button class="btn btn-cta btn-block btn-lg" type="submit" [class.loading]="busy()" [disabled]="busy()">Crear cuenta</button>
+            </form>
+            <p class="small center mb-0 alt">¿Ya tienes cuenta? <a routerLink="/entrar">Entrar</a></p>
+          }
+        </div>
       </div>
     </div>
   `,
   styles: `
-    .wrap { display: grid; place-items: center; padding-block: 40px; }
-    .box { width: 100%; max-width: 460px; padding: 28px; display: flex; flex-direction: column; gap: 12px; }
-    h1 { font-size: 1.75rem; margin: 4px 0 0; }
+    .shell { width: 100%; max-width: 480px; display: grid; border-radius: var(--radius-lg); overflow: hidden;
+      background: var(--surface); border: 1px solid var(--border); box-shadow: var(--shadow-lg); }
+    @media (min-width: 900px) { .shell { max-width: 960px; grid-template-columns: 1fr 1.1fr; } }
+    .brand-panel { display: none; position: relative; overflow: hidden; padding: 40px; color: #e0f2fe;
+      background: radial-gradient(90% 70% at 100% 100%, rgb(34 197 94 / .35), transparent 60%), radial-gradient(70% 60% at 0% 0%, rgb(14 165 233 / .45), transparent 60%), #0b2e4a; }
+    @media (min-width: 900px) { .brand-panel { display: flex; flex-direction: column; gap: 20px; } }
+    .logo { width: 44px; height: 44px; border-radius: 14px; display: grid; place-items: center; color: #fff; background: rgb(255 255 255 / .14); border: 1px solid rgb(255 255 255 / .2); }
+    .brand-panel h2 { color: #fff; font-size: 2rem; margin: 12px 0 0; }
+    .brand-panel ul { list-style: none; padding: 0; margin: 0; display: grid; gap: 12px; }
+    .brand-panel li { display: flex; gap: 10px; align-items: center; font-weight: 600; }
+    .brand-panel li app-icon { color: #4ade80; }
+    .mock { margin-top: auto; padding: 16px; border-radius: 18px; background: rgb(255 255 255 / .08); border: 1px solid rgb(255 255 255 / .14); animation: bob 6s ease-in-out infinite; }
+    .mock p { margin: 10px 0 0; font-size: .8125rem; font-weight: 700; color: #bbf7d0; }
+    .mock-row { display: flex; gap: 10px; align-items: center; }
+    .m-av { width: 32px; height: 32px; border-radius: 10px; background: linear-gradient(135deg, #0ea5e9, #15803d); }
+    .m-l { flex: 1; height: 10px; border-radius: 6px; background: rgb(255 255 255 / .2); }
+    .mock-st { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; margin-top: 14px; }
+    .mock-st span { height: 6px; border-radius: 6px; background: rgb(255 255 255 / .18); }
+    .mock-st .on { background: #4ade80; }
+    .box { padding: 28px 22px; display: flex; flex-direction: column; gap: 14px; }
+    @media (min-width: 768px) { .box { padding: 40px; } }
+    h1 { font-size: clamp(1.625rem, 4vw, 2rem); margin: 0; }
     .seg { margin-bottom: 4px; }
     .seg button { padding: 0 8px; }
+    .pw { position: relative; }
+    .pw .input { padding-right: 52px; }
+    .eye { position: absolute; right: 4px; top: 50%; transform: translateY(-50%); width: 44px; height: 40px; display: grid; place-items: center;
+      border: 0; border-radius: 10px; background: none; color: var(--subtle); cursor: pointer; transition: color .2s, background-color .2s; }
+    .eye:hover { color: var(--link); background: var(--tint); }
+    .err-box { display: flex; gap: 8px; align-items: flex-start; margin: 0; padding: 10px 12px; border-radius: 12px; font-size: .875rem; font-weight: 600;
+      background: var(--danger-tint); color: var(--danger-ink); border: 1px solid var(--danger-border); animation: shake .4s ease both; }
+    .err-box app-icon { margin-top: 2px; }
+    @keyframes shake { 20%, 60% { translate: -4px 0; } 40%, 80% { translate: 4px 0; } }
+    .alt { padding-top: 14px; border-top: 1px solid var(--border); }
   `,
 })
 export class Auth {
@@ -96,6 +162,7 @@ export class Auth {
   role = signal<Role>(this.route.snapshot.queryParamMap.get('rol') === 'empresa' ? 'empresa' : 'candidato');
   error = signal('');
   busy = signal(false);
+  showPass = signal(false);
 
   /** Corre la acción con el botón bloqueado; si no hay error, va al panel. */
   private async submit(action: () => Promise<string | null>, ok?: string) {

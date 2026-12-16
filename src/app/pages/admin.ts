@@ -2,57 +2,80 @@ import { Component, computed, inject } from '@angular/core';
 import { planInfo } from '../core/config';
 import { Store } from '../core/store';
 import { Icon } from '../shared/icon';
-import { bsFmt, dateTime } from '../shared/ui';
+import { Avatar, EmptyState, bsFmt, dateTime } from '../shared/ui';
 
 @Component({
   selector: 'app-admin',
-  imports: [Icon],
+  imports: [Icon, Avatar, EmptyState],
   template: `
     <div class="container">
       <div class="page-head">
+        <p class="eyebrow">Panel interno</p>
         <h1>Administración</h1>
         <p>Aprueba los Pagos Móviles en un clic tras verificar la referencia en el banco.</p>
       </div>
 
       <div class="kpis">
-        @for (k of kpis(); track k.label) {
-          <div class="card kpi"><span class="small muted">{{ k.label }}</span><b>{{ k.value }}</b></div>
+        @for (k of kpis(); track k.label; let i = $index) {
+          <div class="card kpi rise" [style.--i]="i">
+            <span class="k-ic" [class]="k.tone"><app-icon [name]="k.icon" [size]="18" /></span>
+            <span class="small muted">{{ k.label }}</span>
+            @if (store.loading()) { <span class="sk num-sk"></span> } @else { <b>{{ k.value }}</b> }
+          </div>
         }
       </div>
 
-      <h2>Pagos por verificar</h2>
+      <div class="sec-head">
+        <h2 class="mb-0">Pagos por verificar</h2>
+        @if (pending().length) { <span class="chip chip-warn">{{ pending().length }} pendiente{{ pending().length > 1 ? 's' : '' }}</span> }
+      </div>
       <div class="list">
-        @for (p of pending(); track p.id) {
-          <div class="card pay">
-            <div>
-              <b>{{ p.user }}</b>
-              <p class="small muted mb-0">{{ p.planName }} · {{ p.months }} mes{{ p.months > 1 ? 'es' : '' }} · {{ dateTime(p.createdAt) }}</p>
+        @if (store.loading()) {
+          @for (s of [0, 1]; track s) {
+            <div class="card pay" aria-hidden="true"><div><span class="sk sk-title" style="width:40%"></span><span class="sk sk-line" style="width:60%;margin-top:10px"></span></div><span class="sk" style="height:40px;width:220px;border-radius:10px"></span></div>
+          }
+        } @else {
+          @for (p of pending(); track p.id; let i = $index) {
+            <div class="card pay rise" [style.--i]="i">
+              <div class="p-who">
+                <app-avatar class="round" [name]="p.user" />
+                <div>
+                  <b>{{ p.user }}</b>
+                  <p class="small muted mb-0">{{ p.planName }} · {{ p.months }} mes{{ p.months > 1 ? 'es' : '' }} · {{ dateTime(p.createdAt) }}</p>
+                </div>
+              </div>
+              <div class="data">
+                <span><span class="xs muted block">Monto</span><b>{{ bsFmt(p.amountBs) }}</b></span>
+                <span><span class="xs muted block">Referencia</span><b class="mono">{{ p.reference }}</b></span>
+                <span><span class="xs muted block">Teléfono</span><b>{{ p.phone }}</b></span>
+              </div>
+              <div class="row acts">
+                <button class="btn btn-cta btn-sm" (click)="store.resolvePayment(p.id, true)"><app-icon name="check" [size]="16" /> Aprobar</button>
+                <button class="btn btn-danger btn-sm" (click)="store.resolvePayment(p.id, false)"><app-icon name="x" [size]="16" /> Rechazar</button>
+              </div>
             </div>
-            <div class="data">
-              <span><span class="xs muted block">Monto</span><b>{{ bsFmt(p.amountBs) }}</b></span>
-              <span><span class="xs muted block">Referencia</span><b>{{ p.reference }}</b></span>
-              <span><span class="xs muted block">Teléfono</span><b>{{ p.phone }}</b></span>
-            </div>
-            <div class="row">
-              <button class="btn btn-cta btn-sm" (click)="store.resolvePayment(p.id, true)"><app-icon name="check" [size]="16" /> Aprobar</button>
-              <button class="btn btn-danger btn-sm" (click)="store.resolvePayment(p.id, false)">Rechazar</button>
-            </div>
-          </div>
-        } @empty {
-          <div class="card empty"><app-icon name="checkCircle" [size]="40" /><p>No hay pagos pendientes.</p></div>
+          } @empty {
+            <app-empty icon="checkCircle" title="No hay pagos pendientes" text="Todo al día. Los nuevos reportes de Pago Móvil aparecerán aquí." />
+          }
         }
       </div>
 
       <h2 class="h">Historial</h2>
       <div class="card table-wrap">
         <table>
-          <thead><tr><th>Usuario</th><th>Plan</th><th>Monto</th><th>Ref.</th><th>Estado</th></tr></thead>
+          <thead><tr><th scope="col">Usuario</th><th scope="col">Plan</th><th scope="col" class="num">Monto</th><th scope="col">Ref.</th><th scope="col">Estado</th></tr></thead>
           <tbody>
-            @for (p of done(); track p.id) {
-              <tr><td>{{ p.user }}</td><td>{{ p.planName }}</td><td>{{ bsFmt(p.amountBs) }}</td><td>{{ p.reference }}</td>
-                <td><span class="chip" [class.chip-green]="p.status === 'aprobado'" [class.chip-danger]="p.status === 'rechazado'">{{ p.status }}</span></td></tr>
-            } @empty {
-              <tr><td colspan="5" class="muted center">Sin movimientos.</td></tr>
+            @if (store.loading()) {
+              @for (s of [0, 1, 2]; track s) {
+                <tr aria-hidden="true">@for (c of [0, 1, 2, 3, 4]; track c) { <td><span class="sk sk-line"></span></td> }</tr>
+              }
+            } @else {
+              @for (p of done(); track p.id) {
+                <tr><td>{{ p.user }}</td><td>{{ p.planName }}</td><td class="num">{{ bsFmt(p.amountBs) }}</td><td class="mono">{{ p.reference }}</td>
+                  <td><span class="chip" [class.chip-green]="p.status === 'aprobado'" [class.chip-danger]="p.status === 'rechazado'">{{ p.status }}</span></td></tr>
+              } @empty {
+                <tr><td colspan="5" class="muted center empty-row">Sin movimientos.</td></tr>
+              }
             }
           </tbody>
         </table>
@@ -60,17 +83,29 @@ import { bsFmt, dateTime } from '../shared/ui';
     </div>
   `,
   styles: `
-    .kpis { grid-template-columns: repeat(2, 1fr); margin-bottom: 32px; }
-    @media (min-width: 768px) { .kpis { grid-template-columns: repeat(4, 1fr); } }
+    .kpis { grid-template-columns: repeat(2, 1fr); margin: 12px 0 36px; }
+    @media (min-width: 900px) { .kpis { grid-template-columns: repeat(4, 1fr); } }
+    .num-sk { width: 64px; height: 30px; margin-top: 4px; }
+    .sec-head { display: flex; align-items: center; gap: 12px; margin-bottom: 14px; }
+    .sec-head h2, .h { font-size: 1.375rem; }
     .list { display: flex; flex-direction: column; gap: 10px; }
-    .pay { display: grid; gap: 14px; align-items: center; }
-    @media (min-width: 900px) { .pay { grid-template-columns: 1fr auto auto; } }
-    .data { display: flex; gap: 24px; flex-wrap: wrap; }
-    .h { margin-top: 32px; }
+    .pay { display: grid; gap: 16px; align-items: center; border-left: 3px solid var(--warn-border); }
+    @media (min-width: 1000px) { .pay { grid-template-columns: 1.2fr auto auto; gap: 24px; } }
+    .p-who { display: flex; gap: 12px; align-items: center; min-width: 0; }
+    .data { display: flex; gap: 12px 24px; flex-wrap: wrap; }
+    .mono { font-variant-numeric: tabular-nums; letter-spacing: .04em; }
+    .acts { gap: 8px; }
+    .h { margin: 40px 0 14px; }
     .table-wrap { padding: 0; overflow-x: auto; }
     table { width: 100%; border-collapse: collapse; font-size: .9375rem; }
-    th, td { text-align: left; padding: 12px 16px; border-bottom: 1px solid var(--border); white-space: nowrap; }
-    th { font-size: .8125rem; color: var(--muted); font-weight: 600; background: var(--bg); }
+    th, td { text-align: left; padding: 14px 16px; border-bottom: 1px solid var(--border); white-space: nowrap; }
+    th { font-size: .75rem; letter-spacing: .06em; text-transform: uppercase; color: var(--subtle); font-weight: 700; background: var(--surface-2); }
+    tbody tr { transition: background-color .15s; }
+    tbody tr:hover { background: var(--surface-2); }
+    tbody tr:last-child td { border-bottom: 0; }
+    .num { text-align: right; font-variant-numeric: tabular-nums; }
+    td .sk-line { width: 80%; }
+    .empty-row { padding: 32px 16px; }
   `,
 })
 export class Admin {
@@ -91,10 +126,10 @@ export class Admin {
     const db = this.store.db();
     const income = db.payments.filter((p) => p.status === 'aprobado').reduce((s, p) => s + p.amountUsd, 0);
     return [
-      { label: 'Candidatos', value: db.users.filter((u) => u.role === 'candidato').length },
-      { label: 'Empresas', value: db.users.filter((u) => u.role === 'empresa').length },
-      { label: 'Vacantes activas', value: this.store.activeVacancies().length },
-      { label: 'Ingresos aprobados', value: `$${income.toFixed(2)}` },
+      { label: 'Candidatos', icon: 'user', tone: '', value: db.users.filter((u) => u.role === 'candidato').length },
+      { label: 'Empresas', icon: 'building', tone: 'pro', value: db.users.filter((u) => u.role === 'empresa').length },
+      { label: 'Vacantes activas', icon: 'briefcase', tone: 'warn', value: this.store.activeVacancies().length },
+      { label: 'Ingresos aprobados', icon: 'dollar', tone: 'green', value: `$${income.toFixed(2)}` },
     ];
   });
 }

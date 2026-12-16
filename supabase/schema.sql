@@ -81,7 +81,32 @@ create table if not exists public.payments (
 );
 
 drop index if exists public.vacancies_city_area;
+-- Fuente única de precios y límites: la leen los triggers y la app (null = ilimitado).
+-- Los valores iniciales solo se insertan si la fila no existe: para cambiar un precio, editar la tabla.
+create table if not exists public.plans (
+  key text primary key check (key in ('free', 'pro', 'emprendedor', 'pyme', 'corporativo')),
+  role text not null check (role in ('candidato', 'empresa')),
+  name text not null,
+  price numeric(10, 2) not null default 0,
+  applications int,     -- candidato: postulaciones por mes
+  scans int,            -- candidato: escaneos ATS
+  vacancies int,        -- empresa: vacantes activas
+  days int,             -- empresa: duración de cada vacante
+  visible int,          -- empresa: postulantes visibles por vacante
+  advanced_sort boolean not null default false,
+  talent_search boolean not null default false,
+  featured boolean not null default false
+);
+insert into public.plans (key, role, name, price, applications, scans, vacancies, days, visible, advanced_sort, talent_search, featured) values
+  ('free', 'candidato', 'Básico', 0, 5, 1, null, null, null, false, false, false),
+  ('pro', 'candidato', 'Candidato Pro', 2.99, null, null, null, null, null, false, false, false),
+  ('emprendedor', 'empresa', 'Emprendedor', 0, null, null, 1, 15, 15, false, false, false),
+  ('pyme', 'empresa', 'Pyme / Comercio', 14.99, null, null, 5, 30, null, true, false, false),
+  ('corporativo', 'empresa', 'Corporativo / Agencia', 39.99, null, null, null, 30, null, true, true, true)
+on conflict (key) do nothing;
+
 create index if not exists vacancies_company on public.vacancies (company_id);
+create index if not exists applications_vacancy_order on public.applications (vacancy_id, created_at, id);
 create index if not exists payments_user on public.payments (user_id);
 create index if not exists applications_vacancy on public.applications (vacancy_id);
 create index if not exists applications_candidate on public.applications (candidate_id);
@@ -110,6 +135,29 @@ $$;
 create or replace function public.auth_plan() returns text
 language sql stable security definer set search_path = public as $$
   select effective_plan(p) from profiles p where id = auth.uid()
+$$;
+
+create or replace function public.auth_talent_search() returns boolean
+language sql stable security definer set search_path = public as $$
+  select coalesce((select talent_search from plans where key = auth_plan()), false)
+$$;
+
+/** ¿La empresa dueña ve esta postulación? Con tope de visibles (Emprendedor), solo las primeras N por llegada. */
+create or replace function public.company_sees(app_vacancy uuid, app_created timestamptz, app_id uuid) returns boolean
+language sql stable security definer set search_path = public as $$
+  select coalesce(
+    (select (select count(*) from applications a
+             where a.vacancy_id = app_vacancy and (a.created_at, a.id) < (app_created, app_id)) < pl.visible
+     from vacancies v join profiles p on p.id = v.company_id join plans pl on pl.key = effective_plan(p)
+     where v.id = app_vacancy and pl.visible is not null),
+    true)
+$$;
+
+/** Total de postulaciones por vacante propia, incluidas las que el plan oculta. */
+create or replace function public.my_vacancy_totals() returns table (vacancy_id uuid, total bigint)
+language sql stable security definer set search_path = public as $$
+  select a.vacancy_id, count(*) from applications a join vacancies v on v.id = a.vacancy_id
+  where v.company_id = auth.uid() group by a.vacancy_id
 $$;
 
 create or replace function public.notify(uid uuid, msg text, url text, delay interval default '0') returns void
@@ -165,22 +213,19 @@ create or replace function public.before_vacancy() returns trigger
 language plpgsql security definer set search_path = public as $$
 declare
   me profiles;
-  plan text;
-  max_active int;
-  days int;
+  pl plans;
 begin
   select * into me from profiles where id = new.company_id;
   if me.role <> 'empresa' then raise exception 'Solo empresas publican vacantes'; end if;
-  plan := effective_plan(me);
-  max_active := case plan when 'emprendedor' then 1 when 'pyme' then 5 else 1000000 end;
-  days := case plan when 'emprendedor' then 15 else 30 end;
-  if (select count(*) from vacancies where company_id = new.company_id and active and expires_at > now()) >= max_active then
-    raise exception 'Tu plan permite % vacante(s) activa(s). Mejora tu plan para publicar más.', max_active;
+  select * into pl from plans where key = effective_plan(me);
+  if pl.vacancies is not null
+     and (select count(*) from vacancies where company_id = new.company_id and active and expires_at > now()) >= pl.vacancies then
+    raise exception 'Tu plan permite % vacante(s) activa(s). Mejora tu plan para publicar más.', pl.vacancies;
   end if;
   new.company_name := coalesce(me.company->>'name', me.name);
   new.created_at := now();
-  new.expires_at := now() + make_interval(days => days);
-  new.featured := plan = 'corporativo';
+  new.expires_at := now() + make_interval(days => coalesce(pl.days, 30));
+  new.featured := pl.featured;
   new.active := true;
   return new;
 end $$;
@@ -210,12 +255,14 @@ create or replace function public.before_application() returns trigger
 language plpgsql security definer set search_path = public as $$
 declare
   me profiles;
+  max_apps int;
 begin
   select * into me from profiles where id = new.candidate_id;
-  if effective_plan(me) = 'free' and (
+  select applications into max_apps from plans where key = effective_plan(me);
+  if max_apps is not null and (
     select count(*) from applications where candidate_id = new.candidate_id and created_at >= date_trunc('month', now())
-  ) >= 5 then
-    raise exception 'Llegaste al límite de 5 postulaciones del mes. Hazte Pro para postularte sin límite.';
+  ) >= max_apps then
+    raise exception 'Llegaste al límite de % postulaciones del mes. Hazte Pro para postularte sin límite.', max_apps;
   end if;
   new.status := 'enviado';
   new.created_at := now();
@@ -275,11 +322,11 @@ create trigger after_message after insert on public.messages
   for each row execute function public.after_message();
 
 -- ============ Pagos ============
-/** El monto en USD sale del plan (precios: src/app/core/config.ts; 3 meses = 2x). Bs se escala a la tasa usada por el cliente. */
+/** El monto en USD sale de la tabla plans (3 meses = 2x). Bs se escala a la tasa usada por el cliente. */
 create or replace function public.before_payment() returns trigger
 language plpgsql security definer set search_path = public as $$
 declare
-  usd numeric := (case new.plan when 'pro' then 2.99 when 'pyme' then 14.99 else 39.99 end) * (case new.months when 3 then 2 else 1 end);
+  usd numeric := (select price from plans where key = new.plan) * (case new.months when 3 then 2 else 1 end);
 begin
   new.amount_bs := round(usd * new.amount_bs / nullif(new.amount_usd, 0), 2);
   new.amount_usd := usd;
@@ -316,7 +363,7 @@ declare
   v vacancies;
 begin
   select * into v from vacancies where id = vacancy and company_id = auth.uid();
-  if v.id is null or auth_plan() <> 'corporativo' then raise exception 'No autorizado'; end if;
+  if v.id is null or not auth_talent_search() then raise exception 'No autorizado'; end if;
   perform notify(candidate, v.company_name || ' te invita a postularte: ' || v.title, '/empleos/' || v.id);
 end $$;
 
@@ -338,7 +385,7 @@ create policy profiles_select on public.profiles for select to authenticated usi
   id = (select auth.uid())
   or (select is_admin())
   or (role = 'candidato' and (select auth_role()) = 'empresa' and (
-    (select auth_plan()) = 'corporativo'
+    (select auth_talent_search())
     or exists (select 1 from applications a join vacancies v on v.id = a.vacancy_id where a.candidate_id = profiles.id and v.company_id = (select auth.uid()))
   ))
 );
@@ -357,7 +404,8 @@ create policy vacancies_update on public.vacancies for update to authenticated u
 drop policy if exists applications_select on public.applications;
 create policy applications_select on public.applications for select to authenticated using (
   candidate_id = (select auth.uid()) or (select is_admin())
-  or exists (select 1 from vacancies v where v.id = vacancy_id and v.company_id = (select auth.uid()))
+  or (exists (select 1 from vacancies v where v.id = vacancy_id and v.company_id = (select auth.uid()))
+      and company_sees(vacancy_id, created_at, id))
 );
 drop policy if exists applications_insert on public.applications;
 create policy applications_insert on public.applications for insert to authenticated with check (
@@ -366,7 +414,14 @@ create policy applications_insert on public.applications for insert to authentic
 drop policy if exists applications_update on public.applications;
 create policy applications_update on public.applications for update to authenticated using (
   exists (select 1 from vacancies v where v.id = vacancy_id and v.company_id = (select auth.uid()))
+  and company_sees(vacancy_id, created_at, id)
 );
+
+alter table public.plans enable row level security;
+drop policy if exists plans_select on public.plans;
+create policy plans_select on public.plans for select to anon, authenticated using (true);
+drop policy if exists plans_update on public.plans;
+create policy plans_update on public.plans for update to authenticated using ((select is_admin()));
 
 drop policy if exists messages_select on public.messages;
 create policy messages_select on public.messages for select to authenticated using (
@@ -449,3 +504,7 @@ grant select, insert, update on public.profiles, public.vacancies, public.applic
 grant select on public.public_companies to authenticated;
 grant execute on function public.auth_role(), public.is_admin(), public.auth_plan(), public.effective_plan(public.profiles) to anon, authenticated;
 grant execute on function public.invite_candidate(uuid, uuid) to authenticated;
+grant select on public.plans to anon, authenticated;
+grant update on public.plans to authenticated;
+grant execute on function public.auth_talent_search(), public.company_sees(uuid, timestamptz, uuid) to authenticated;
+grant execute on function public.my_vacancy_totals() to authenticated;

@@ -1,0 +1,54 @@
+<a class="skip" href="#main">Saltar al contenido</a>
+
+<header class="nav">
+  <div class="container nav-inner">
+    <a routerLink="/" class="brand" aria-label="Talento Local, inicio">
+      <span class="logo"><app-icon name="pin" [size]="18" /></span>
+      <span>Talento<b>Local</b></span>
+    </a>
+
+    <nav class="links" [class.open]="menuOpen()" aria-label="Principal" (click)="menuOpen.set(false)">
+      <a routerLink="/empleos" routerLinkActive="active">Empleos</a>
+      <a routerLink="/ats" routerLinkActive="active">Auditor ATS</a>
+      <a routerLink="/planes" routerLinkActive="active">Planes</a>
+      @if (store.user(); as u) {
+        <a [routerLink]="store.homeUrl()" routerLinkActive="active" class="panel-link">
+          <app-icon [name]="u.role === 'empresa' ? 'building' : 'user'" [size]="18" />
+          {{ u.role === 'empresa' ? 'Mi empresa' : u.role === 'admin' ? 'Admin' : 'Mi panel' }}
+          @if (store.unread()) { <span class="badge-count">{{ store.unread() }}</span> }
+        </a>
+        <button class="btn btn-ghost btn-sm" (click)="logout()"><app-icon name="logout" [size]="18" /> Salir</button>
+      } @else {
+        <a routerLink="/entrar" class="btn btn-ghost btn-sm">Entrar</a>
+        <a routerLink="/registro" class="btn btn-primary btn-sm">Crear cuenta gratis</a>
+      }
+    </nav>
+
+    <button class="btn btn-ghost burger" (click)="menuOpen.set(!menuOpen())" [attr.aria-expanded]="menuOpen()" aria-label="Abrir menú">
+      <app-icon [name]="menuOpen() ? 'x' : 'menu'" />
+    </button>
+  </div>
+</header>
+
+<main id="main">
+  <router-outlet />
+</main>
+
+<footer class="footer">
+  <div class="container footer-inner">
+    <div>
+      <div class="brand"><span class="logo"><app-icon name="pin" [size]="18" /></span><span>Talento<b>Local</b></span></div>
+      <p class="muted small">Empleo hiperlocal con auditor ATS. Un proyecto de Curriculum Digitales Ve.</p>
+    </div>
+    <div class="small muted">
+      <p class="mb-0"><b>Versión demo.</b> Los datos se guardan solo en este navegador.</p>
+      <button class="btn btn-ghost btn-sm" (click)="reset()"><app-icon name="refresh" [size]="16" /> Restaurar datos de demo</button>
+    </div>
+  </div>
+</footer>
+
+@if (store.toast(); as t) {
+  <div class="toast" [class.err]="t.kind === 'error'" role="status" aria-live="polite">
+    <app-icon [name]="t.kind === 'error' ? 'alert' : 'checkCircle'" /> {{ t.text }}
+  </div>
+}

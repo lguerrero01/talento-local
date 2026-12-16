@@ -1,0 +1,131 @@
+import type { CANDIDATE_PLANS, COMPANY_PLANS, MODALITIES, STATUS_ORDER } from './config';
+
+export type Role = 'candidato' | 'empresa' | 'admin';
+export type CandidatePlan = keyof typeof CANDIDATE_PLANS;
+export type CompanyPlan = keyof typeof COMPANY_PLANS;
+export type Modality = (typeof MODALITIES)[number];
+export type AppStatus = (typeof STATUS_ORDER)[number];
+
+export interface CandidateProfile {
+  city: string;
+  area: string;
+  years: number;
+  modality: Modality;
+  availability: 'Inmediata' | '15 días' | '30 días';
+  headline?: string;
+}
+
+export interface CompanyInfo {
+  name: string;
+  rif: string;
+  city: string;
+  verified: boolean;
+}
+
+export interface User {
+  id: string;
+  name: string;
+  email: string;
+  phone: string;
+  password: string;
+  role: Role;
+  plan: CandidatePlan | CompanyPlan;
+  planUntil?: string;
+  createdAt: string;
+  profile?: CandidateProfile;
+  company?: CompanyInfo;
+  atsScans: number;
+  ats?: AtsResult;
+}
+
+export interface Vacancy {
+  id: string;
+  companyId: string;
+  companyName: string;
+  title: string;
+  city: string;
+  area: string;
+  modality: Modality;
+  salaryMin?: number;
+  salaryMax?: number;
+  description: string;
+  requirements: string[];
+  questions: string[];
+  createdAt: string;
+  expiresAt: string;
+  featured: boolean;
+  active: boolean;
+}
+
+export interface Application {
+  id: string;
+  vacancyId: string;
+  candidateId: string;
+  status: AppStatus;
+  answers: string[];
+  createdAt: string;
+  seenAt?: string;
+  chatOpen: boolean;
+  feedback?: string;
+}
+
+export interface Message {
+  id: string;
+  applicationId: string;
+  fromId: string;
+  text: string;
+  at: string;
+}
+
+export interface AppNotification {
+  id: string;
+  userId: string;
+  text: string;
+  link: string;
+  at: string;
+  /** Free users get job alerts 24h later. */
+  visibleAt: string;
+  read: boolean;
+}
+
+export interface Payment {
+  id: string;
+  userId: string;
+  plan: CandidatePlan | CompanyPlan;
+  months: number;
+  amountUsd: number;
+  amountBs: number;
+  reference: string;
+  phone: string;
+  status: 'pendiente' | 'aprobado' | 'rechazado';
+  createdAt: string;
+}
+
+export interface AtsCriterion {
+  key: string;
+  label: string;
+  score: number;
+  max: number;
+  good: string[];
+  fix: string[];
+}
+
+export interface AtsResult {
+  total: number;
+  max: number;
+  criteria: AtsCriterion[];
+  fileName: string;
+  words: number;
+  pages: number;
+  area: string;
+  at: string;
+}
+
+export interface Db {
+  users: User[];
+  vacancies: Vacancy[];
+  applications: Application[];
+  messages: Message[];
+  notifications: AppNotification[];
+  payments: Payment[];
+}

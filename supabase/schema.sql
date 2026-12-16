@@ -148,6 +148,7 @@ begin
     new.plan := old.plan;
     new.plan_until := old.plan_until;
     new.email := old.email;
+    new.ats_scans := greatest(new.ats_scans, old.ats_scans);
     if old.company is not null then
       new.company := jsonb_set(coalesce(new.company, old.company), '{verified}', coalesce(old.company->'verified', 'false'));
     end if;
@@ -274,9 +275,14 @@ create trigger after_message after insert on public.messages
   for each row execute function public.after_message();
 
 -- ============ Pagos ============
+/** El monto en USD sale del plan (precios: src/app/core/config.ts; 3 meses = 2x). Bs se escala a la tasa usada por el cliente. */
 create or replace function public.before_payment() returns trigger
 language plpgsql security definer set search_path = public as $$
+declare
+  usd numeric := (case new.plan when 'pro' then 2.99 when 'pyme' then 14.99 else 39.99 end) * (case new.months when 3 then 2 else 1 end);
 begin
+  new.amount_bs := round(usd * new.amount_bs / nullif(new.amount_usd, 0), 2);
+  new.amount_usd := usd;
   new.status := 'pendiente';
   new.created_at := now();
   return new;

@@ -1,4 +1,4 @@
-import { Component, computed, inject, input, signal } from '@angular/core';
+import { Component, ElementRef, computed, effect, inject, input, signal, viewChild } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
 import { CONFIG } from '../core/config';
@@ -68,7 +68,7 @@ import { Avatar, EmptyState, salary, scoreTone, timeAgo, smoothScroll } from '..
             </div>
           }
 
-          <aside class="card side fade" id="postular">
+          <aside class="card side fade" id="postular" #applyCard>
             @if (existing(); as a) {
               <div class="done-ic" aria-hidden="true"><app-icon name="checkCircle" [size]="28" /></div>
               <h3>Ya te postulaste</h3>
@@ -183,7 +183,22 @@ export class JobDetail {
   verified = computed(() => this.store.userById(this.job()?.companyId ?? '')?.company?.verified);
   existing = computed(() => this.store.myApplications().find((a) => a.vacancyId === this.id()));
   /** En móvil el formulario queda abajo: barra fija con el CTA para quien aún puede postularse. */
-  showMobileCta = computed(() => !this.existing() && (!this.store.user() || this.store.user()!.role === 'candidato'));
+  private applyCard = viewChild<ElementRef<HTMLElement>>('applyCard');
+  /** La barra sobra cuando la tarjeta de postulación ya está en pantalla. */
+  private cardVisible = signal(false);
+  showMobileCta = computed(
+    () => !this.cardVisible() && !this.existing() && (!this.store.user() || this.store.user()!.role === 'candidato'),
+  );
+
+  constructor() {
+    effect((onCleanup) => {
+      const el = this.applyCard()?.nativeElement;
+      if (!el) return;
+      const io = new IntersectionObserver(([e]) => this.cardVisible.set(e.isIntersecting));
+      io.observe(el);
+      onCleanup(() => io.disconnect());
+    });
+  }
 
   answered() {
     return (this.job()?.questions ?? []).every((_, i) => this.answers[i]);

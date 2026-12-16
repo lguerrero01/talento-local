@@ -201,8 +201,9 @@ export class Applicants {
       .applicantsFor(this.id())
       .sort((a, b) => Number(b.user.plan === 'pro') - Number(a.user.plan === 'pro') || by(b) - by(a));
   });
-  visible = computed(() => this.all().slice(0, this.plan().visible));
-  hidden = computed(() => this.all().length - this.visible().length);
+  /** La base ya entrega solo las que el plan deja ver; el total incluye las ocultas. */
+  visible = this.all;
+  hidden = computed(() => Math.max(0, (this.store.applicationCounts().get(this.id())?.total ?? 0) - this.all().length));
 
   tone = scoreTone;
 

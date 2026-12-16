@@ -1,5 +1,4 @@
 import { Component, computed, inject } from '@angular/core';
-import { planInfo } from '../core/config';
 import { Store } from '../core/store';
 import { Icon } from '../shared/icon';
 import { Avatar, EmptyState, bsFmt, dateTime } from '../shared/ui';
@@ -116,7 +115,7 @@ export class Admin {
   private payments = computed(() => {
     const db = this.store.db();
     return db.payments
-      .map((p) => ({ ...p, user: this.store.userById(p.userId)?.name ?? '—', planName: planInfo(p.plan)?.name ?? p.plan }))
+      .map((p) => ({ ...p, user: this.store.userById(p.userId)?.name ?? '—', planName: this.store.planInfo(p.plan)?.name ?? p.plan }))
       .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
   });
   pending = computed(() => this.payments().filter((p) => p.status === 'pendiente'));

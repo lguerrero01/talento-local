@@ -1,7 +1,7 @@
 import { Component, computed, inject, signal } from '@angular/core';
 import { ActivatedRoute, RouterLink } from '@angular/router';
-import { CANDIDATE_PLANS, COMPANY_PLANS, PlanKey } from '../core/config';
-import { Store } from '../core/store';
+import { PlanKey } from '../core/config';
+import { PlanTable, Store } from '../core/store';
 import { Icon } from '../shared/icon';
 import { bsFmt } from '../shared/ui';
 
@@ -14,15 +14,12 @@ interface PlanCard {
   highlight?: boolean;
 }
 
-const { free, pro } = CANDIDATE_PLANS;
-const { emprendedor: emp, pyme, corporativo: corp } = COMPANY_PLANS;
-
-const CANDIDATE: PlanCard[] = [
+const candidateCards = ({ candidate: { free, pro } }: PlanTable): PlanCard[] => [
   { id: 'free', ...free, tagline: 'Para probar la plataforma', features: [`Hasta ${free.applications} postulaciones al mes`, `${free.scans} escaneo ATS (puntaje y desglose básico)`, 'Alertas de tu ciudad con 24 h de retraso', 'Seguimiento de estado de postulaciones'] },
   { id: 'pro', ...pro, tagline: 'Menos que un pasaje semanal', highlight: true, features: ['Postulaciones ilimitadas en cualquier ciudad', 'Escaneos ATS ilimitados con reporte completo', 'Insignia "Destacado": apareces primero ante la empresa', 'Alertas instantáneas al publicarse la vacante', 'Confirmación de lectura: día y hora en que vieron tu CV', 'Feedback del reclutador'] },
 ];
 
-const COMPANY: PlanCard[] = [
+const companyCards = ({ company: { emprendedor: emp, pyme, corporativo: corp } }: PlanTable): PlanCard[] => [
   { id: 'emprendedor', ...emp, tagline: 'Comercios pequeños', features: [`${emp.vacancies} vacante activa (${emp.days} días)`, `Hasta ${emp.visible} postulantes por vacante`, 'Puntaje ATS de cada candidato', 'Chat con candidatos'] },
   { id: 'pyme', ...pyme, tagline: 'Rotación frecuente de personal', highlight: true, features: [`Hasta ${pyme.vacancies} vacantes activas (${pyme.days} días)`, 'Postulantes ilimitados', 'Chat directo ilimitado', 'Orden por ATS, experiencia o fecha'] },
   { id: 'corporativo', ...corp, tagline: 'Cadenas y consultoras de RR. HH.', features: ['Vacantes ilimitadas y destacadas', 'Búsqueda activa de candidatos e invitaciones', 'Hasta 3 reclutadores por cuenta', 'Sello de Empresa Verificada'] },
@@ -130,7 +127,7 @@ export class Plans {
   audience = signal<'candidatos' | 'empresas'>(
     inject(ActivatedRoute).snapshot.queryParamMap.get('para') === 'empresas' || this.store.user()?.role === 'empresa' ? 'empresas' : 'candidatos',
   );
-  cards = computed(() => (this.audience() === 'empresas' ? COMPANY : CANDIDATE));
+  cards = computed(() => (this.audience() === 'empresas' ? companyCards : candidateCards)(this.store.plans()));
   current = computed(() => this.store.user()?.plan);
   bsFmt = bsFmt;
   /** Solo se compran planes del propio rol (o cualquiera si aún no hay cuenta). */

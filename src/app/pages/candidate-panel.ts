@@ -1,6 +1,6 @@
 import { Component, computed, inject, signal } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
-import { CONFIG, PRO_PRICE, STATUS_LABEL, STATUS_ORDER } from '../core/config';
+import { CONFIG, STATUS_LABEL, STATUS_ORDER } from '../core/config';
 import { Application } from '../core/models';
 import { Store } from '../core/store';
 import { Chat } from '../shared/chat';
@@ -27,7 +27,7 @@ type Tab = 'postulaciones' | 'mensajes' | 'alertas' | 'perfil';
           </div>
         </div>
         @if (store.isPro()) { <span class="chip chip-pro pro-badge"><app-icon name="star" [size]="14" /> Candidato Pro</span> }
-        @else { <a routerLink="/planes" class="btn btn-pro btn-sm"><app-icon name="zap" [size]="16" /> Hazte Pro · \${{ proPrice }}</a> }
+        @else { <a routerLink="/planes" class="btn btn-pro btn-sm"><app-icon name="zap" [size]="16" /> Hazte Pro · \${{ proPrice() }}</a> }
       </div>
 
       @if (store.myPendingPayment()) {
@@ -246,7 +246,7 @@ export class CandidatePanel {
   label = STATUS_LABEL;
   order = STATUS_ORDER;
   threshold = CONFIG.atsThreshold;
-  proPrice = PRO_PRICE;
+  proPrice = this.store.proPrice;
   tone = scoreTone;
   toneLabel = TONE_LABEL;
   timeAgo = timeAgo;

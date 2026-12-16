@@ -2,7 +2,7 @@ import { Component, effect, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { AtsService, SAMPLE_CV } from '../core/ats';
-import { AREA_NAMES, CONFIG, PRO_PRICE } from '../core/config';
+import { AREA_NAMES, CONFIG } from '../core/config';
 import { AtsResult } from '../core/models';
 import { Store } from '../core/store';
 import { Icon } from '../shared/icon';
@@ -53,7 +53,7 @@ import { Score, TONE_CHIP, TONE_LABEL, scoreTone, smoothScroll } from '../shared
                 <h3>Ya usaste tu escaneo gratis</h3>
                 <p class="small muted">Hazte Pro para escanear sin límite y ver el reporte completo, o pide a nuestro equipo que optimice tu CV.</p>
                 <div class="row">
-                  @if (store.user()) { <a routerLink="/planes" class="btn btn-pro btn-sm"><app-icon name="zap" [size]="16" /> Ver Plan Pro · \${{ proPrice }}</a> }
+                  @if (store.user()) { <a routerLink="/planes" class="btn btn-pro btn-sm"><app-icon name="zap" [size]="16" /> Ver Plan Pro · \${{ proPrice() }}</a> }
                   @else { <a routerLink="/registro" class="btn btn-primary btn-sm">Crear cuenta</a> }
                   <a [href]="whatsapp(store.user()?.ats?.total)" target="_blank" rel="noopener" class="btn btn-cta btn-sm"><app-icon name="message" [size]="16" /> Optimizar mi CV</a>
                 </div>
@@ -119,7 +119,7 @@ import { Score, TONE_CHIP, TONE_LABEL, scoreTone, smoothScroll } from '../shared
               <h3>Desbloquea el reporte completo</h3>
               <p class="small mb-0">Sugerencias palabra por palabra, escaneos ilimitados e insignia "Destacado" ante las empresas.</p>
             </div>
-            <a [routerLink]="store.user() ? '/planes' : '/registro'" class="btn btn-light">Hazte Pro · \${{ proPrice }}/mes <app-icon name="arrowRight" [size]="18" /></a>
+            <a [routerLink]="store.user() ? '/planes' : '/registro'" class="btn btn-light">Hazte Pro · \${{ proPrice() }}/mes <app-icon name="arrowRight" [size]="18" /></a>
           </div>
         }
 
@@ -213,7 +213,7 @@ export class AtsPage {
   tone = scoreTone;
   toneChip = TONE_CHIP;
   toneLabel = TONE_LABEL;
-  proPrice = PRO_PRICE;
+  proPrice = this.store.proPrice;
 
   constructor() {
     // El resultado reemplaza al formulario: se sube para que se vea el puntaje animándose.

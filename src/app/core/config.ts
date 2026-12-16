@@ -52,6 +52,7 @@ export const STATUS_LABEL: Record<AppStatus, string> = {
 
 export const STATUS_ORDER = ['enviado', 'visto', 'revision', 'entrevista', 'finalizado'] as const;
 
+/** Valores iniciales; la fuente real es la tabla plans (Store.plans). */
 export const CANDIDATE_PLANS = {
   free: { name: 'Básico', price: 0, applications: 5, scans: 1 },
   pro: { name: 'Candidato Pro', price: 2.99, applications: Infinity, scans: Infinity },
@@ -65,14 +66,6 @@ export const COMPANY_PLANS = {
 
 export type PlanKey = keyof typeof CANDIDATE_PLANS | keyof typeof COMPANY_PLANS;
 
-const ALL_PLANS: Record<PlanKey, { name: string; price: number }> = { ...CANDIDATE_PLANS, ...COMPANY_PLANS };
-
-export function planInfo(plan: string): { name: string; price: number } | undefined {
-  return ALL_PLANS[plan as PlanKey];
-}
-
-export const PRO_PRICE = CANDIDATE_PLANS.pro.price;
-export const FREE_APPLICATIONS = CANDIDATE_PLANS.free.applications;
 
 export const HOME_BY_ROLE: Record<Role, string> = { candidato: '/panel', empresa: '/empresa', admin: '/admin' };
 

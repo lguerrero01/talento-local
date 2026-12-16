@@ -1,7 +1,7 @@
 import { Component, computed, inject, input, signal } from '@angular/core';
 import { FormsModule, NgForm } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
-import { CANDIDATE_PLANS, COMPANY_PLANS, CONFIG, PlanKey, planInfo, quoteUsd } from '../core/config';
+import { CANDIDATE_PLANS, COMPANY_PLANS, CONFIG, PlanKey, quoteUsd } from '../core/config';
 import { Store } from '../core/store';
 import { Icon } from '../shared/icon';
 import { EmptyState, bsFmt } from '../shared/ui';
@@ -131,7 +131,7 @@ export class Payment {
 
   /** Solo planes pagos del rol del usuario. */
   info = computed(() => {
-    const p = planInfo(this.plan());
+    const p = this.store.planInfo(this.plan());
     const ofRole = this.store.user()?.role === 'empresa' ? this.plan() in COMPANY_PLANS : this.plan() in CANDIDATE_PLANS;
     return p?.price && ofRole ? p : null;
   });

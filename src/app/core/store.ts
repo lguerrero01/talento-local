@@ -1,6 +1,6 @@
 import { Injectable, computed, signal } from '@angular/core';
 import { RealtimeChannel, createClient } from '@supabase/supabase-js';
-import { CANDIDATE_PLANS, COMPANY_PLANS, CONFIG, FREE_APPLICATIONS, HOME_BY_ROLE } from './config';
+import { CANDIDATE_PLANS, COMPANY_PLANS, CONFIG, HOME_BY_ROLE, PlanKey } from './config';
 import {
   AppNotification, AppStatus, Application, AtsResult, CandidatePlan, CandidateProfile, CompanyInfo, CompanyPlan, Db,
   Message, Payment, Role, User, Vacancy,
@@ -15,6 +15,23 @@ function guestScans(): number {
   } catch {
     return 0;
   }
+}
+
+export type PlanTable = { candidate: typeof CANDIDATE_PLANS; company: typeof COMPANY_PLANS };
+const lim = (v: number | null) => (v == null ? Infinity : v);
+/** Filas de la tabla plans sobre los valores por defecto de config.ts. */
+function toPlans(rows: any[]): PlanTable {
+  const c = structuredClone({ candidate: CANDIDATE_PLANS, company: COMPANY_PLANS });
+  for (const r of rows) {
+    const base = { name: r.name, price: Number(r.price) };
+    if (r.key in c.candidate) Object.assign(c.candidate[r.key as keyof PlanTable['candidate']], base, { applications: lim(r.applications), scans: lim(r.scans) });
+    if (r.key in c.company)
+      Object.assign(c.company[r.key as keyof PlanTable['company']], base, {
+        vacancies: lim(r.vacancies), days: r.days ?? 30, visible: lim(r.visible),
+        advancedSort: r.advanced_sort, talentSearch: r.talent_search, featured: r.featured,
+      });
+  }
+  return c;
 }
 
 // ---------- filas de Supabase → modelos de la app ----------
@@ -76,6 +93,11 @@ export class Store {
   readonly ready: Promise<void>;
   /** true mientras se carga una sesión y sus datos (primera carga, entrar, salir): la UI muestra skeletons. */
   readonly loading = signal(true);
+  /** Precios y límites vigentes (tabla plans); arranca con los valores de config.ts. */
+  readonly plans = signal<PlanTable>({ candidate: CANDIDATE_PLANS, company: COMPANY_PLANS });
+  readonly proPrice = computed(() => this.plans().candidate.pro.price);
+  /** Postulaciones totales por vacante propia, incluidas las que el plan oculta. */
+  readonly vacancyTotals = signal(new Map<string, number>());
   private refreshTimer?: ReturnType<typeof setTimeout>;
   private pending?: Promise<void>;
   private channel?: RealtimeChannel;
@@ -136,7 +158,9 @@ export class Store {
     const all = <T>(q: PromiseLike<{ data: any[] | null }>, map: (r: any) => T) => Promise.resolve(q).then((r) => (r.data ?? []).map(map));
     const logged = !!this.sessionId();
     const none = Promise.resolve([] as any[]);
-    const [profiles, companies, vacancies, applications, messages, notifications, payments] = await Promise.all([
+    const [plans, totals, profiles, companies, vacancies, applications, messages, notifications, payments] = await Promise.all([
+      Promise.resolve(this.sb.from('plans').select('*')).then((r) => r.data ?? []),
+      logged ? all(this.sb.rpc('my_vacancy_totals') as any, (r): [string, number] => [r.vacancy_id, Number(r.total)]) : none,
       logged ? all(this.sb.from('profiles').select('*, effective_plan'), toUser) : none,
       all(this.sb.from('public_companies').select('*'), toCompany),
       all(this.sb.from('vacancies').select('*'), toVacancy),
@@ -146,6 +170,8 @@ export class Store {
       logged ? all(this.sb.from('payments').select('*'), toPayment) : none,
     ]);
     const known = new Set(profiles.map((p: User) => p.id));
+    if (plans.length) this.plans.set(toPlans(plans));
+    this.vacancyTotals.set(new Map(totals));
     this.db.set({
       users: [...profiles, ...companies.filter((c) => !known.has(c.id))],
       vacancies, applications, messages, notifications, payments,
@@ -171,6 +197,11 @@ export class Store {
   notify(text: string, kind: 'ok' | 'error' = 'ok') {
     this.toast.set({ text, kind });
     setTimeout(() => this.toast.set(null), 3500);
+  }
+
+  planInfo(key: string): { name: string; price: number } | undefined {
+    const { candidate, company } = this.plans();
+    return { ...candidate, ...company }[key as PlanKey];
   }
 
   userById(id: string) {
@@ -223,7 +254,7 @@ export class Store {
       .sort((a, b) => Number(b.featured) - Number(a.featured) || b.createdAt.localeCompare(a.createdAt));
   });
 
-  readonly companyPlan = computed(() => COMPANY_PLANS[this.user()?.plan as CompanyPlan] ?? COMPANY_PLANS.emprendedor);
+  readonly companyPlan = computed(() => this.plans().company[this.user()?.plan as CompanyPlan] ?? this.plans().company.emprendedor);
 
   readonly myVacancies = computed(() => this.activeVacancies().filter((v) => v.companyId === this.sessionId()));
 
@@ -236,6 +267,7 @@ export class Store {
       if (a.status === 'enviado') c.fresh++;
       map.set(a.vacancyId, c);
     }
+    for (const [id, total] of this.vacancyTotals()) (map.get(id) ?? map.set(id, { total: 0, fresh: 0 }).get(id)!).total = total;
     return map;
   });
 
@@ -267,7 +299,7 @@ export class Store {
     return this.myApplications().filter((a) => a.createdAt.startsWith(month)).length;
   });
 
-  readonly applicationLimit = computed(() => CANDIDATE_PLANS[(this.user()?.plan as CandidatePlan) ?? 'free']?.applications ?? FREE_APPLICATIONS);
+  readonly applicationLimit = computed(() => (this.plans().candidate[this.user()?.plan as CandidatePlan] ?? this.plans().candidate.free).applications);
   readonly applicationsLeft = computed(() => Math.max(0, this.applicationLimit() - this.applicationsThisMonth()));
 
   /** El trigger before_application aplica el límite mensual del plan gratis. */
@@ -324,8 +356,8 @@ export class Store {
   // ---------- ATS ----------
   canScan(): boolean {
     const u = this.user();
-    if (!u) return guestScans() < CANDIDATE_PLANS.free.scans;
-    return u.atsScans < CANDIDATE_PLANS[(u.plan as CandidatePlan) ?? 'free'].scans;
+    if (!u) return guestScans() < this.plans().candidate.free.scans;
+    return u.atsScans < (this.plans().candidate[u.plan as CandidatePlan] ?? this.plans().candidate.free).scans;
   }
 
   /** Guarda el resultado y, si hay archivo, sube el CV al bucket privado para que la empresa lo vea. */

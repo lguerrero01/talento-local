@@ -11,7 +11,7 @@ import { Avatar, EmptyState, bsFmt, dateTime } from '../shared/ui';
       <div class="page-head">
         <p class="eyebrow">Panel interno</p>
         <h1>Administración</h1>
-        <p>Aprueba los Pagos Móviles en un clic tras verificar la referencia en el banco.</p>
+        <p>Aprueba Pagos Móviles, verifica empresas y modera vacantes.</p>
       </div>
 
       <div class="kpis">
@@ -79,6 +79,58 @@ import { Avatar, EmptyState, bsFmt, dateTime } from '../shared/ui';
           </tbody>
         </table>
       </div>
+
+      <h2 class="h">Empresas</h2>
+      <div class="card table-wrap">
+        <table>
+          <thead><tr><th scope="col">Empresa</th><th scope="col">RIF</th><th scope="col">Ciudad</th><th scope="col">Plan</th><th scope="col">Sello</th></tr></thead>
+          <tbody>
+            @for (c of companies(); track c.id) {
+              <tr>
+                <td><b>{{ c.company?.name || c.name }}</b><span class="xs muted block">{{ c.email }}</span></td>
+                <td class="mono">{{ c.company?.rif || '—' }}</td>
+                <td>{{ c.company?.city || '—' }}</td>
+                <td>{{ store.planInfo(c.plan)?.name ?? c.plan }}</td>
+                <td>
+                  @if (c.company?.verified) {
+                    <button class="btn btn-outline btn-sm" (click)="store.setCompanyVerified(c.id, false)"><app-icon name="checkCircle" [size]="16" /> Verificada · quitar</button>
+                  } @else {
+                    <button class="btn btn-primary btn-sm" (click)="store.setCompanyVerified(c.id, true)"><app-icon name="shield" [size]="16" /> Verificar</button>
+                  }
+                </td>
+              </tr>
+            } @empty {
+              <tr><td colspan="5" class="muted center empty-row">Aún no hay empresas registradas.</td></tr>
+            }
+          </tbody>
+        </table>
+      </div>
+
+      <h2 class="h">Vacantes</h2>
+      <div class="card table-wrap">
+        <table>
+          <thead><tr><th scope="col">Vacante</th><th scope="col">Ciudad</th><th scope="col">Publicada</th><th scope="col">Estado</th><th scope="col">Moderar</th></tr></thead>
+          <tbody>
+            @for (v of vacancies(); track v.id) {
+              <tr>
+                <td><b>{{ v.title }}</b><span class="xs muted block">{{ v.companyName }}</span></td>
+                <td>{{ v.city }}</td>
+                <td>{{ dateTime(v.createdAt) }}</td>
+                <td><span class="chip" [class.chip-green]="v.state === 'Activa'" [class.chip-danger]="v.state === 'Cerrada'">{{ v.state }}</span></td>
+                <td>
+                  @if (v.active) {
+                    <button class="btn btn-danger btn-sm" (click)="store.setVacancyActive(v.id, false)"><app-icon name="x" [size]="16" /> Desactivar</button>
+                  } @else {
+                    <button class="btn btn-outline btn-sm" (click)="store.setVacancyActive(v.id, true)">Reactivar</button>
+                  }
+                </td>
+              </tr>
+            } @empty {
+              <tr><td colspan="5" class="muted center empty-row">Sin vacantes.</td></tr>
+            }
+          </tbody>
+        </table>
+      </div>
     </div>
   `,
   styles: `
@@ -120,6 +172,16 @@ export class Admin {
   });
   pending = computed(() => this.payments().filter((p) => p.status === 'pendiente'));
   done = computed(() => this.payments().filter((p) => p.status !== 'pendiente'));
+
+  companies = computed(() =>
+    this.store.db().users.filter((u) => u.role === 'empresa').sort((a, b) => (a.company?.name ?? a.name).localeCompare(b.company?.name ?? b.name)),
+  );
+  vacancies = computed(() => {
+    const now = Date.now();
+    return [...this.store.db().vacancies]
+      .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+      .map((v) => ({ ...v, state: !v.active ? 'Cerrada' : Date.parse(v.expiresAt) <= now ? 'Vencida' : 'Activa' }));
+  });
 
   kpis = computed(() => {
     const db = this.store.db();

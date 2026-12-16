@@ -283,7 +283,22 @@ export class Store {
   }
 
   closeVacancy(id: string) {
-    return this.act(this.sb.from('vacancies').update({ active: false }).eq('id', id), 'Vacante cerrada.');
+    return this.setVacancyActive(id, false);
+  }
+
+  /** Empresa dueña o admin (moderación). */
+  setVacancyActive(id: string, active: boolean) {
+    return this.act(this.sb.from('vacancies').update({ active }).eq('id', id), active ? 'Vacante reactivada.' : 'Vacante cerrada.');
+  }
+
+  /** Solo admin: protect_profile impide que la empresa se verifique sola. */
+  setCompanyVerified(id: string, verified: boolean) {
+    const company = this.userById(id)?.company;
+    if (!company) return Promise.resolve(null);
+    return this.act(
+      this.sb.from('profiles').update({ company: { ...company, verified } }).eq('id', id),
+      verified ? 'Empresa verificada.' : 'Verificación retirada.',
+    );
   }
 
   // ---------- Postulaciones ----------

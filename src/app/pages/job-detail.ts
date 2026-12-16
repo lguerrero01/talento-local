@@ -76,7 +76,7 @@ import { initials, salary, scoreTone, timeAgo } from '../shared/ui';
                   </fieldset>
                 }
                 @if (error()) { <p class="error mb-0">{{ error() }}</p> }
-                <button class="btn btn-cta btn-block" type="submit" [disabled]="!answered()">
+                <button class="btn btn-cta btn-block" type="submit" [disabled]="!answered() || sending()">
                   <app-icon name="send" [size]="18" /> Enviar postulación
                 </button>
                 <p class="xs muted center mb-0">
@@ -129,6 +129,7 @@ export class JobDetail {
   tone = scoreTone;
   answers: string[] = [];
   error = signal('');
+  sending = signal(false);
 
   job = computed(() => this.store.activeVacancies().find((v) => v.id === this.id()));
   verified = computed(() => this.store.userById(this.job()?.companyId ?? '')?.company?.verified);
@@ -138,12 +139,11 @@ export class JobDetail {
     return (this.job()?.questions ?? []).every((_, i) => this.answers[i]);
   }
 
-  apply() {
-    const err = this.store.apply(this.id(), this.answers);
-    if (err) {
-      this.error.set(err);
-      return;
-    }
+  async apply() {
+    this.sending.set(true);
+    const err = await this.store.apply(this.id(), this.answers);
+    this.sending.set(false);
+    if (err) return this.error.set(err);
     this.store.notify('¡Postulación enviada! Te avisaremos cuando la empresa vea tu CV.');
     this.router.navigateByUrl('/panel');
   }

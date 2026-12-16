@@ -60,7 +60,8 @@
               "src/styles.scss"
             ],
             "allowedCommonJsDependencies": [
-              "mammoth/mammoth.browser.js"
+              "mammoth/mammoth.browser.js",
+              "ws"
             ]
           },
           "configurations": {

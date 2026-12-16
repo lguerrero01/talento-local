@@ -34,8 +34,8 @@ import { bsFmt, dateTime } from '../shared/ui';
               <span><span class="xs muted block">Teléfono</span><b>{{ p.phone }}</b></span>
             </div>
             <div class="row">
-              <button class="btn btn-cta btn-sm" (click)="resolve(p.id, true)"><app-icon name="check" [size]="16" /> Aprobar</button>
-              <button class="btn btn-danger btn-sm" (click)="resolve(p.id, false)">Rechazar</button>
+              <button class="btn btn-cta btn-sm" (click)="store.resolvePayment(p.id, true)"><app-icon name="check" [size]="16" /> Aprobar</button>
+              <button class="btn btn-danger btn-sm" (click)="store.resolvePayment(p.id, false)">Rechazar</button>
             </div>
           </div>
         } @empty {
@@ -74,7 +74,7 @@ import { bsFmt, dateTime } from '../shared/ui';
   `,
 })
 export class Admin {
-  private store = inject(Store);
+  store = inject(Store);
   dateTime = dateTime;
   bsFmt = bsFmt;
 
@@ -97,9 +97,4 @@ export class Admin {
       { label: 'Ingresos aprobados', value: `$${income.toFixed(2)}` },
     ];
   });
-
-  resolve(id: string, ok: boolean) {
-    this.store.resolvePayment(id, ok);
-    this.store.notify(ok ? 'Pago aprobado: plan activado.' : 'Pago rechazado.');
-  }
 }

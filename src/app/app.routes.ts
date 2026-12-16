@@ -3,9 +3,12 @@ import { CanActivateFn, Router, Routes } from '@angular/router';
 import { Role } from './core/models';
 import { Store } from './core/store';
 
-const role = (...roles: Role[]): CanActivateFn => () => {
-  const user = inject(Store).user();
+/** Espera a que Supabase restaure la sesión antes de decidir. */
+const role = (...roles: Role[]): CanActivateFn => async () => {
+  const store = inject(Store);
   const router = inject(Router);
+  await store.ready;
+  const user = store.user();
   if (!user) return router.parseUrl('/entrar');
   return roles.includes(user.role) || router.parseUrl('/');
 };

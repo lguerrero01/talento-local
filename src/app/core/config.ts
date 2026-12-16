@@ -2,6 +2,9 @@ import type { AppStatus, Role } from './models';
 
 /** Datos de negocio editables. Cambiar aquí antes de salir a producción. */
 export const CONFIG = {
+  /** Proyecto Supabase. La publishable key es pública: la seguridad la dan las políticas RLS. */
+  supabaseUrl: 'https://heydzivcdjxxtpuavbzw.supabase.co',
+  supabaseKey: 'sb_publishable_OvDJ1AvV-rc6PRjH6ZybzQ_VL7ff3iD',
   /** WhatsApp de Curriculum Digitales Ve, formato internacional sin "+". */
   whatsapp: '584120000000',
   /** Tasa BCV de referencia para la demo (Bs por USD). En producción viene de una API. */

@@ -200,7 +200,9 @@ export class AtsPage {
     this.busy.set(true);
     try {
       const { text, pages } = await this.ats.extract(file);
-      this.finish(this.ats.evaluate(text, pages, this.area, file.name));
+      const r = this.ats.evaluate(text, pages, this.area, file.name);
+      this.result.set(r);
+      await this.store.saveAts(r, file);
     } catch (e: any) {
       this.error.set(e?.message?.startsWith('Formato') ? e.message : 'No pudimos leer el archivo. ¿Está protegido o es una imagen escaneada?');
     } finally {
@@ -211,10 +213,5 @@ export class AtsPage {
   /** El ejemplo no gasta el escaneo gratis ni reemplaza el puntaje guardado. */
   sample() {
     this.result.set(this.ats.evaluate(SAMPLE_CV, 1, 'Ventas y Comercial', 'cv-ejemplo.pdf'));
-  }
-
-  private finish(r: AtsResult) {
-    this.store.saveAts(r);
-    this.result.set(r);
   }
 }

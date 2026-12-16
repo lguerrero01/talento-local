@@ -27,7 +27,6 @@ export interface User {
   name: string;
   email: string;
   phone: string;
-  password: string;
   role: Role;
   plan: CandidatePlan | CompanyPlan;
   planUntil?: string;
@@ -115,6 +114,8 @@ export interface AtsResult {
   max: number;
   criteria: AtsCriterion[];
   fileName: string;
+  /** Ruta del CV en el bucket privado "cvs". */
+  cvPath?: string;
   words: number;
   pages: number;
   area: string;

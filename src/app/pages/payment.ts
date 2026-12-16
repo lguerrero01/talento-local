@@ -108,11 +108,12 @@ export class Payment {
   usd = computed(() => quoteUsd(this.info()?.price ?? 0, Number(this.months())));
   bs = computed(() => this.store.bs(this.usd()));
 
-  submit(f: NgForm) {
+  async submit(f: NgForm) {
     if (f.invalid) return this.error.set('Ingresa entre 4 y 6 dígitos de la referencia y el teléfono emisor.');
-    this.store.requestPayment({
+    const err = await this.store.requestPayment({
       plan: this.plan() as PlanKey, months: Number(this.months()), amountUsd: this.usd(), reference: f.value.reference, phone: f.value.phone,
     });
+    if (err) return this.error.set(err);
     this.store.notify('Pago reportado. Te avisaremos al activarlo.');
     this.router.navigateByUrl(this.store.homeUrl());
   }

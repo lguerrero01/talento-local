@@ -56,7 +56,7 @@ type Tab = 'vacantes' | 'publicar' | 'talento';
                 </div>
                 <div class="row acts">
                   <a [routerLink]="['/empresa/vacante', v.id]" class="btn btn-primary btn-sm">Ver postulantes <app-icon name="chevronRight" [size]="16" /></a>
-                  <button class="btn btn-danger btn-sm" (click)="close(v.id)">Cerrar</button>
+                  <button class="btn btn-danger btn-sm" (click)="store.closeVacancy(v.id)">Cerrar</button>
                 </div>
               </div>
             } @empty {
@@ -118,7 +118,7 @@ type Tab = 'vacantes' | 'publicar' | 'talento';
                 <textarea id="q" class="textarea" name="questions" [ngModel]="'¿Tienes disponibilidad inmediata?'"></textarea>
               </div>
               @if (error()) { <div class="alert alert-warn small"><app-icon name="alert" [size]="18" /><span>{{ error() }} <a routerLink="/planes" [queryParams]="{ para: 'empresas' }">Ver planes</a></span></div> }
-              <button class="btn btn-cta" type="submit">Publicar vacante</button>
+              <button class="btn btn-cta" type="submit" [disabled]="busy()">Publicar vacante</button>
             </form>
           }
           @case ('talento') {
@@ -144,7 +144,7 @@ type Tab = 'vacantes' | 'publicar' | 'talento';
                       <select class="select sm" #sel aria-label="Vacante">
                         @for (v of mine(); track v.id) { <option [value]="v.id">{{ v.title }}</option> }
                       </select>
-                      <button class="btn btn-outline btn-sm" (click)="invite(c.id, sel.value)">Invitar</button>
+                      <button class="btn btn-outline btn-sm" (click)="store.invite(c.id, sel.value)">Invitar</button>
                     </div>
                   }
                 </div>
@@ -194,6 +194,7 @@ export class CompanyPanel {
   ];
   tab = signal<Tab>('vacantes');
   error = signal('');
+  busy = signal(false);
   tCity = signal('');
   tArea = signal('');
 
@@ -207,31 +208,23 @@ export class CompanyPanel {
     return (s ?? '').split('\n').map((x) => x.trim()).filter(Boolean);
   }
 
-  publish(f: NgForm) {
+  async publish(f: NgForm) {
     if (f.invalid) {
       f.control.markAllAsTouched();
       this.error.set('Completa cargo, ciudad, área, descripción y requisitos.');
       return;
     }
     const v = f.value;
-    const err = this.store.publishVacancy({
+    this.busy.set(true);
+    const err = await this.store.publishVacancy({
       title: v.title, city: v.city, area: v.area, modality: v.modality, description: v.description,
       salaryMin: v.salaryMin || undefined, salaryMax: v.salaryMax || undefined,
       requirements: this.lines(v.requirements), questions: this.lines(v.questions),
     });
+    this.busy.set(false);
     if (err) return this.error.set(err);
     this.error.set('');
     this.store.notify('Vacante publicada. Avisamos a los candidatos de la zona.');
     this.tab.set('vacantes');
-  }
-
-  close(id: string) {
-    this.store.closeVacancy(id);
-    this.store.notify('Vacante cerrada.');
-  }
-
-  invite(candidateId: string, vacancyId: string) {
-    this.store.invite(candidateId, vacancyId);
-    this.store.notify('Invitación enviada.');
   }
 }

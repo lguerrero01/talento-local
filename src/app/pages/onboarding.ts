@@ -78,10 +78,11 @@ export class Onboarding {
   editing = !!this.p;
   invalid = false;
 
-  save(f: NgForm) {
+  async save(f: NgForm) {
     this.invalid = !!f.invalid;
     if (f.invalid) return;
-    this.store.saveProfile({ ...f.value, years: Number(f.value.years) });
+    const err = await this.store.saveProfile({ ...f.value, years: Number(f.value.years) });
+    if (err) return this.store.notify(err, 'error');
     this.store.notify(this.editing ? 'Perfil actualizado.' : '¡Listo! Te avisaremos de vacantes en tu zona.');
     this.router.navigateByUrl('/panel');
   }

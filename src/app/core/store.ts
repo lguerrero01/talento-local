@@ -1,61 +1,82 @@
 import { Injectable, computed, signal } from '@angular/core';
-import { CANDIDATE_PLANS, COMPANY_PLANS, CONFIG, FREE_APPLICATIONS, HOME_BY_ROLE, STATUS_LABEL } from './config';
+import { RealtimeChannel, createClient } from '@supabase/supabase-js';
+import { CANDIDATE_PLANS, COMPANY_PLANS, CONFIG, FREE_APPLICATIONS, HOME_BY_ROLE } from './config';
 import {
-  AppStatus, AtsResult, CandidatePlan, CandidateProfile, CompanyInfo, CompanyPlan, Db, Payment, Role, User, Vacancy,
+  AppNotification, AppStatus, Application, AtsResult, CandidatePlan, CandidateProfile, CompanyInfo, CompanyPlan, Db,
+  Message, Payment, Role, User, Vacancy,
 } from './models';
-import { seedDb } from './seed';
 
-const DB_KEY = 'tl-db-v2';
-const SESSION_KEY = 'tl-session';
 const GUEST_SCANS_KEY = 'tl-guest-scans';
-const day = 86_400_000;
-/** Alertas de vacantes: Pro al instante, gratis 24 h después. */
-const FREE_ALERT_DELAY = day;
+const EMPTY: Db = { users: [], vacancies: [], applications: [], messages: [], notifications: [], payments: [] };
 
-const uid = () => Math.random().toString(36).slice(2, 10);
-const now = () => new Date().toISOString();
-
-function load<T>(key: string, fallback: () => T): T {
+function guestScans(): number {
   try {
-    const raw = localStorage.getItem(key);
-    if (raw) return JSON.parse(raw) as T;
-  } catch {}
-  return fallback();
-}
-
-function save(key: string, value: unknown) {
-  try {
-    localStorage.setItem(key, JSON.stringify(value));
-  } catch {}
-}
-
-function pushNotification(db: Db, userId: string, text: string, link: string, delayMs = 0) {
-  db.notifications.push({
-    id: uid(), userId, text, link, at: now(), visibleAt: new Date(Date.now() + delayMs).toISOString(), read: false,
-  });
-}
-
-/** Un plan pago vencido vuelve al plan gratis de su rol. */
-function expirePlans(db: Db): Db {
-  const t = Date.now();
-  for (const u of db.users) {
-    if (u.planUntil && Date.parse(u.planUntil) < t) {
-      u.plan = u.role === 'empresa' ? 'emprendedor' : 'free';
-      u.planUntil = undefined;
-    }
+    return Number(localStorage.getItem(GUEST_SCANS_KEY)) || 0;
+  } catch {
+    return 0;
   }
-  return db;
 }
+
+// ---------- filas de Supabase → modelos de la app ----------
+// effective_plan lo calcula la base (plan vencido → gratis de su rol).
+const toUser = (r: any): User => ({
+  id: r.id, name: r.name, email: r.email, phone: r.phone, role: r.role, plan: r.effective_plan,
+  planUntil: r.plan_until ?? undefined, createdAt: r.created_at, profile: r.profile ?? undefined,
+  company: r.company ?? undefined, atsScans: r.ats_scans, ats: r.ats ?? undefined,
+});
+const toCompany = (r: any): User => ({
+  id: r.id, name: r.company?.name ?? '', email: '', phone: '', role: 'empresa', plan: r.plan, createdAt: '',
+  company: r.company ?? undefined, atsScans: 0,
+});
+const toVacancy = (r: any): Vacancy => ({
+  id: r.id, companyId: r.company_id ?? '', companyName: r.company_name, title: r.title, city: r.city, area: r.area,
+  modality: r.modality, salaryMin: r.salary_min ?? undefined, salaryMax: r.salary_max ?? undefined, description: r.description,
+  requirements: r.requirements, questions: r.questions, createdAt: r.created_at, expiresAt: r.expires_at,
+  featured: r.featured, active: r.active,
+});
+const toApplication = (r: any): Application => ({
+  id: r.id, vacancyId: r.vacancy_id, candidateId: r.candidate_id, status: r.status, answers: r.answers,
+  createdAt: r.created_at, seenAt: r.seen_at ?? undefined, chatOpen: r.chat_open, feedback: r.feedback ?? undefined,
+});
+const toMessage = (r: any): Message => ({ id: r.id, applicationId: r.application_id, fromId: r.from_id, text: r.text, at: r.at });
+const toNotification = (r: any): AppNotification => ({
+  id: r.id, userId: r.user_id, text: r.text, link: r.link, at: r.at, visibleAt: r.visible_at, read: r.read,
+});
+const toPayment = (r: any): Payment => ({
+  id: r.id, userId: r.user_id, plan: r.plan, months: r.months, amountUsd: Number(r.amount_usd), amountBs: Number(r.amount_bs),
+  reference: r.reference, phone: r.phone, status: r.status, createdAt: r.created_at,
+});
+
+type SbError = { message: string; code?: string };
+const ERRORS: Record<string, string> = {
+  invalid_credentials: 'Correo o contraseña incorrectos.',
+  user_already_exists: 'Ese correo ya tiene una cuenta.',
+  weak_password: 'La contraseña debe tener al menos 6 caracteres.',
+  over_request_rate_limit: 'Demasiados intentos. Espera un momento e intenta de nuevo.',
+  over_email_send_rate_limit: 'Demasiados intentos. Espera un momento e intenta de nuevo.',
+  '23505': 'Ya te postulaste a esta vacante.', // única postulación por vacante
+};
+/** Traduce los errores por código; los de los triggers ya vienen en español. */
+const friendly = (e: SbError) => ERRORS[e.code ?? ''] ?? e.message;
 
 /**
- * Backend simulado en localStorage. La interfaz pública es la que tendrá
- * el servicio real (Supabase/Firebase) cuando exista.
+ * Datos de la app sobre Supabase. Las reglas de negocio sensibles (límites de plan,
+ * notificaciones, activación de planes) viven en triggers de la base: ver supabase/schema.sql.
  */
 @Injectable({ providedIn: 'root' })
 export class Store {
-  readonly db = signal<Db>(expirePlans(load(DB_KEY, seedDb)));
-  private readonly sessionId = signal<string | null>(load(SESSION_KEY, () => null));
+  // El lock por Navigator LockManager falla con zone.js; una sola pestaña de app no lo necesita.
+  private readonly sb = createClient(CONFIG.supabaseUrl, CONFIG.supabaseKey, {
+    auth: { lock: async (_name, _timeout, fn) => fn() },
+  });
+  readonly db = signal<Db>(EMPTY);
+  private readonly sessionId = signal<string | null>(null);
   readonly toast = signal<{ text: string; kind: 'ok' | 'error' } | null>(null);
+  /** Se resuelve cuando ya se conoce la sesión y se cargaron los datos iniciales. */
+  readonly ready: Promise<void>;
+  private refreshTimer?: ReturnType<typeof setTimeout>;
+  private loading?: Promise<void>;
+  private channel?: RealtimeChannel;
 
   private readonly usersById = computed(() => new Map(this.db().users.map((u) => [u.id, u])));
   private readonly vacanciesById = computed(() => new Map(this.db().vacancies.map((v) => [v.id, v])));
@@ -69,20 +90,76 @@ export class Store {
   });
 
   readonly myNotifications = computed(() => {
-    const u = this.user();
-    if (!u) return [];
-    const t = Date.now();
-    return this.db()
-      .notifications.filter((n) => n.userId === u.id && Date.parse(n.visibleAt) <= t)
-      .sort((a, b) => b.at.localeCompare(a.at));
+    const id = this.sessionId();
+    return this.db().notifications.filter((n) => n.userId === id).sort((a, b) => b.at.localeCompare(a.at));
   });
   readonly unread = computed(() => this.myNotifications().filter((n) => !n.read).length);
 
-  private update(fn: (db: Db) => void) {
-    const copy = structuredClone(this.db());
-    fn(copy);
-    this.db.set(copy);
-    save(DB_KEY, copy);
+  constructor() {
+    this.ready = this.sb.auth.getSession().then(({ data }) => this.setSession(data.session?.user.id ?? null));
+    this.sb.auth.onAuthStateChange((_event, session) => void this.setSession(session?.user.id ?? null));
+  }
+
+  /** Única vía para cambiar de sesión: recarga una vez aunque lleguen varios avisos con el mismo usuario. */
+  private setSession(id: string | null): Promise<void> {
+    if (this.loading && id === this.sessionId()) return this.loading;
+    this.sessionId.set(id);
+    this.listen(id);
+    return (this.loading = this.refresh());
+  }
+
+  /** Tiempo real solo con sesión: cualquier cambio visible para este usuario recarga los datos. */
+  private listen(id: string | null) {
+    if (this.channel) this.sb.removeChannel(this.channel);
+    this.channel = undefined;
+    if (!id) return;
+    this.channel = this.sb.channel(`app-${id}`);
+    for (const table of ['messages', 'notifications', 'applications']) {
+      this.channel.on('postgres_changes', { event: '*', schema: 'public', table }, () => this.scheduleRefresh());
+    }
+    this.channel.subscribe();
+  }
+
+  private scheduleRefresh() {
+    clearTimeout(this.refreshTimer);
+    this.refreshTimer = setTimeout(() => this.refresh(), 150);
+  }
+
+  /** Carga todo lo que las políticas RLS dejan ver a este usuario (volumen chico en el MVP). */
+  async refresh() {
+    const all = <T>(q: PromiseLike<{ data: any[] | null }>, map: (r: any) => T) => Promise.resolve(q).then((r) => (r.data ?? []).map(map));
+    const logged = !!this.sessionId();
+    const none = Promise.resolve([] as any[]);
+    const [profiles, companies, vacancies, applications, messages, notifications, payments] = await Promise.all([
+      logged ? all(this.sb.from('profiles').select('*, effective_plan'), toUser) : none,
+      all(this.sb.from('public_companies').select('*'), toCompany),
+      all(this.sb.from('vacancies').select('*'), toVacancy),
+      logged ? all(this.sb.from('applications').select('*'), toApplication) : none,
+      logged ? all(this.sb.from('messages').select('*'), toMessage) : none,
+      logged ? all(this.sb.from('notifications').select('*'), toNotification) : none,
+      logged ? all(this.sb.from('payments').select('*'), toPayment) : none,
+    ]);
+    const known = new Set(profiles.map((p: User) => p.id));
+    this.db.set({
+      users: [...profiles, ...companies.filter((c) => !known.has(c.id))],
+      vacancies, applications, messages, notifications, payments,
+    });
+  }
+
+  /** Ejecuta una escritura, recarga y devuelve el error en español (o null). */
+  private async write(op: PromiseLike<{ error: SbError | null }>): Promise<string | null> {
+    const { error } = await op;
+    if (error) return friendly(error);
+    await this.refresh();
+    return null;
+  }
+
+  /** Para acciones sin pantalla de error propia: muestra el error como aviso. */
+  private async act(op: PromiseLike<{ error: SbError | null }>, ok?: string) {
+    const err = await this.write(op);
+    if (err) this.notify(err, 'error');
+    else if (ok) this.notify(ok);
+    return err;
   }
 
   notify(text: string, kind: 'ok' | 'error' = 'ok') {
@@ -90,49 +167,42 @@ export class Store {
     setTimeout(() => this.toast.set(null), 3500);
   }
 
-  resetDemo() {
-    localStorage.removeItem(DB_KEY);
-    this.db.set(seedDb());
-    this.setSession(null);
-  }
-
   userById(id: string) {
     return this.usersById().get(id);
   }
 
   // ---------- Auth ----------
-  private setSession(id: string | null) {
-    this.sessionId.set(id);
-    save(SESSION_KEY, id);
+  async login(email: string, password: string): Promise<string | null> {
+    const { data, error } = await this.sb.auth.signInWithPassword({ email: email.trim(), password });
+    if (error) return friendly(error);
+    await this.setSession(data.user.id);
+    return null;
   }
 
-  login(email: string, password: string): User | null {
-    const u = this.db().users.find((x) => x.email.toLowerCase() === email.trim().toLowerCase() && x.password === password);
-    if (u) this.setSession(u.id);
-    return u ?? null;
+  async logout() {
+    await this.sb.auth.signOut();
+    await this.setSession(null);
   }
 
-  logout() {
-    this.setSession(null);
-  }
-
-  register(data: { name: string; email: string; phone: string; password: string; role: Role; company?: Omit<CompanyInfo, 'verified'> }): string | null {
-    if (this.db().users.some((u) => u.email.toLowerCase() === data.email.toLowerCase())) {
-      return 'Ese correo ya tiene una cuenta.';
-    }
-    const user: User = {
-      id: uid(), name: data.name, email: data.email.trim(), phone: data.phone, password: data.password,
-      role: data.role, plan: data.role === 'empresa' ? 'emprendedor' : 'free', createdAt: now(), atsScans: 0,
-      company: data.company ? { ...data.company, verified: false } : undefined,
-    };
-    this.update((db) => db.users.push(user));
-    this.setSession(user.id);
+  async register(data: { name: string; email: string; phone: string; password: string; role: Role; company?: Omit<CompanyInfo, 'verified'> }): Promise<string | null> {
+    const { data: res, error } = await this.sb.auth.signUp({
+      email: data.email.trim(),
+      password: data.password,
+      options: {
+        data: {
+          name: data.name, phone: data.phone, role: data.role,
+          company_name: data.company?.name, rif: data.company?.rif, city: data.company?.city,
+        },
+      },
+    });
+    if (error) return friendly(error);
+    if (!res.session) return 'Revisa tu correo para confirmar la cuenta y luego entra.';
+    await this.setSession(res.session.user.id);
     return null;
   }
 
   saveProfile(profile: CandidateProfile) {
-    const id = this.user()!.id;
-    this.update((db) => (db.users.find((u) => u.id === id)!.profile = profile));
+    return this.write(this.sb.from('profiles').update({ profile }).eq('id', this.sessionId()!));
   }
 
   // ---------- Vacantes ----------
@@ -149,7 +219,7 @@ export class Store {
 
   readonly companyPlan = computed(() => COMPANY_PLANS[this.user()?.plan as CompanyPlan] ?? COMPANY_PLANS.emprendedor);
 
-  readonly myVacancies = computed(() => this.activeVacancies().filter((v) => v.companyId === this.user()?.id));
+  readonly myVacancies = computed(() => this.activeVacancies().filter((v) => v.companyId === this.sessionId()));
 
   /** Total y sin ver por vacante, en una sola pasada. */
   readonly applicationCounts = computed(() => {
@@ -163,36 +233,26 @@ export class Store {
     return map;
   });
 
-  publishVacancy(data: Omit<Vacancy, 'id' | 'companyId' | 'companyName' | 'createdAt' | 'expiresAt' | 'featured' | 'active'>): string | null {
-    const u = this.user()!;
-    const plan = this.companyPlan();
-    if (this.myVacancies().length >= plan.vacancies) {
-      return `Tu plan ${plan.name} permite ${plan.vacancies} vacante(s) activa(s). Mejora tu plan para publicar más.`;
-    }
-    const vac: Vacancy = {
-      ...data, id: uid(), companyId: u.id, companyName: u.company!.name, createdAt: now(),
-      expiresAt: new Date(Date.now() + plan.days * day).toISOString(), featured: plan.featured, active: true,
-    };
-    this.update((db) => {
-      db.vacancies.push(vac);
-      for (const c of db.users) {
-        if (c.role !== 'candidato' || c.profile?.city !== vac.city || c.profile?.area !== vac.area) continue;
-        pushNotification(db, c.id, `Nueva vacante en ${vac.city}: ${vac.title}`, `/empleos/${vac.id}`, c.plan === 'pro' ? 0 : FREE_ALERT_DELAY);
-      }
-    });
-    return null;
+  /** El trigger before_vacancy aplica el límite del plan, la duración y el destacado. */
+  publishVacancy(data: Pick<Vacancy, 'title' | 'city' | 'area' | 'modality' | 'description' | 'requirements' | 'questions' | 'salaryMin' | 'salaryMax'>) {
+    return this.write(
+      this.sb.from('vacancies').insert({
+        company_id: this.sessionId(), title: data.title, city: data.city, area: data.area, modality: data.modality,
+        description: data.description, requirements: data.requirements, questions: data.questions,
+        salary_min: data.salaryMin ?? null, salary_max: data.salaryMax ?? null,
+      }),
+    );
   }
 
   closeVacancy(id: string) {
-    this.update((db) => (db.vacancies.find((v) => v.id === id)!.active = false));
+    return this.act(this.sb.from('vacancies').update({ active: false }).eq('id', id), 'Vacante cerrada.');
   }
 
   // ---------- Postulaciones ----------
   readonly myApplications = computed(() => {
-    const u = this.user();
-    if (!u) return [];
+    const id = this.sessionId();
     return this.db()
-      .applications.filter((a) => a.candidateId === u.id)
+      .applications.filter((a) => a.candidateId === id)
       .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
   });
 
@@ -204,20 +264,16 @@ export class Store {
   readonly applicationLimit = computed(() => CANDIDATE_PLANS[(this.user()?.plan as CandidatePlan) ?? 'free']?.applications ?? FREE_APPLICATIONS);
   readonly applicationsLeft = computed(() => Math.max(0, this.applicationLimit() - this.applicationsThisMonth()));
 
-  apply(vacancyId: string, answers: string[]): string | null {
-    const u = this.user()!;
-    if (this.myApplications().some((a) => a.vacancyId === vacancyId)) return 'Ya te postulaste a esta vacante.';
-    if (this.applicationsLeft() <= 0) return `Llegaste al límite de ${FREE_APPLICATIONS} postulaciones del mes. Hazte Pro para postularte sin límite.`;
-    this.update((db) =>
-      db.applications.push({ id: uid(), vacancyId, candidateId: u.id, status: 'enviado', answers, createdAt: now(), chatOpen: false }),
-    );
-    return null;
+  /** El trigger before_application aplica el límite mensual del plan gratis. */
+  apply(vacancyId: string, answers: string[]) {
+    return this.write(this.sb.from('applications').insert({ vacancy_id: vacancyId, candidate_id: this.sessionId(), answers }));
   }
 
   applicantsFor(vacancyId: string) {
     return this.db()
       .applications.filter((a) => a.vacancyId === vacancyId)
-      .map((a) => ({ app: a, user: this.userById(a.candidateId)! }));
+      .map((a) => ({ app: a, user: this.userById(a.candidateId) }))
+      .filter((r): r is { app: Application; user: User } => !!r.user);
   }
 
   /** Búsqueda activa (Plan Corporativo), ordenada por puntaje ATS. */
@@ -227,16 +283,9 @@ export class Store {
       .sort((a, b) => (b.ats?.total ?? 0) - (a.ats?.total ?? 0));
   }
 
-  setStatus(appId: string, status: AppStatus) {
-    this.update((db) => {
-      const a = db.applications.find((x) => x.id === appId)!;
-      if (a.status === status) return;
-      a.status = status;
-      if (status !== 'enviado' && !a.seenAt) a.seenAt = now();
-      if (status === 'entrevista') a.chatOpen = true;
-      const vac = db.vacancies.find((v) => v.id === a.vacancyId)!;
-      pushNotification(db, a.candidateId, `${vac.companyName}: tu postulación a "${vac.title}" pasó a ${STATUS_LABEL[status]}`, '/panel');
-    });
+  /** El trigger marca visto, abre el chat en entrevista y notifica al candidato. */
+  setStatus(appId: string, status: AppStatus, ok?: string) {
+    return this.act(this.sb.from('applications').update({ status }).eq('id', appId), ok);
   }
 
   /** La empresa abre el CV: se marca como visto si estaba enviado. */
@@ -246,11 +295,11 @@ export class Store {
   }
 
   setFeedback(appId: string, feedback: string) {
-    this.update((db) => (db.applications.find((x) => x.id === appId)!.feedback = feedback));
+    return this.act(this.sb.from('applications').update({ feedback }).eq('id', appId), 'Feedback guardado.');
   }
 
   openChat(appId: string) {
-    this.update((db) => (db.applications.find((x) => x.id === appId)!.chatOpen = true));
+    return this.act(this.sb.from('applications').update({ chat_open: true }).eq('id', appId));
   }
 
   messagesFor(appId: string) {
@@ -258,41 +307,42 @@ export class Store {
   }
 
   sendMessage(appId: string, text: string) {
-    const u = this.user()!;
-    this.update((db) => {
-      db.messages.push({ id: uid(), applicationId: appId, fromId: u.id, text, at: now() });
-      const a = db.applications.find((x) => x.id === appId)!;
-      const vac = db.vacancies.find((v) => v.id === a.vacancyId)!;
-      const fromCompany = u.role === 'empresa';
-      pushNotification(db, fromCompany ? a.candidateId : vac.companyId, `Nuevo mensaje de ${fromCompany ? vac.companyName : u.name}`,
-        fromCompany ? '/panel' : `/empresa/vacante/${vac.id}`);
-    });
+    return this.act(this.sb.from('messages').insert({ application_id: appId, from_id: this.sessionId(), text }));
   }
 
   markNotificationsRead() {
     if (!this.unread()) return;
-    const id = this.user()?.id;
-    this.update((db) => db.notifications.forEach((n) => n.userId === id && (n.read = true)));
+    this.act(this.sb.from('notifications').update({ read: true }).eq('user_id', this.sessionId()!).eq('read', false));
   }
 
   // ---------- ATS ----------
   canScan(): boolean {
     const u = this.user();
-    if (!u) return load(GUEST_SCANS_KEY, () => 0) < CANDIDATE_PLANS.free.scans;
+    if (!u) return guestScans() < CANDIDATE_PLANS.free.scans;
     return u.atsScans < CANDIDATE_PLANS[(u.plan as CandidatePlan) ?? 'free'].scans;
   }
 
-  saveAts(result: AtsResult) {
+  /** Guarda el resultado y, si hay archivo, sube el CV al bucket privado para que la empresa lo vea. */
+  async saveAts(result: AtsResult, file?: File) {
     const u = this.user();
     if (!u) {
-      save(GUEST_SCANS_KEY, load(GUEST_SCANS_KEY, () => 0) + 1);
+      try {
+        localStorage.setItem(GUEST_SCANS_KEY, String(guestScans() + 1));
+      } catch {}
       return;
     }
-    this.update((db) => {
-      const x = db.users.find((y) => y.id === u.id)!;
-      x.atsScans++;
-      x.ats = result;
-    });
+    if (file) {
+      const path = `${u.id}/cv.${file.name.split('.').pop()?.toLowerCase()}`;
+      const { error } = await this.sb.storage.from('cvs').upload(path, file, { upsert: true, contentType: file.type || undefined });
+      if (!error) result = { ...result, cvPath: path };
+    }
+    await this.act(this.sb.from('profiles').update({ ats: result, ats_scans: u.atsScans + 1 }).eq('id', u.id));
+  }
+
+  async openCv(path: string) {
+    const { data, error } = await this.sb.storage.from('cvs').createSignedUrl(path, 300);
+    if (error || !data) return this.notify('No se pudo abrir el CV.', 'error');
+    window.open(data.signedUrl, '_blank', 'noopener');
   }
 
   // ---------- Pagos ----------
@@ -301,31 +351,27 @@ export class Store {
   }
 
   requestPayment(p: Pick<Payment, 'plan' | 'months' | 'amountUsd' | 'reference' | 'phone'>) {
-    const u = this.user()!;
-    this.update((db) =>
-      db.payments.push({ ...p, id: uid(), userId: u.id, amountBs: this.bs(p.amountUsd), status: 'pendiente', createdAt: now() }),
+    return this.write(
+      this.sb.from('payments').insert({
+        user_id: this.sessionId(), plan: p.plan, months: p.months, amount_usd: p.amountUsd, amount_bs: this.bs(p.amountUsd),
+        reference: p.reference, phone: p.phone,
+      }),
     );
   }
 
   readonly myPendingPayment = computed(() =>
-    this.db().payments.find((p) => p.userId === this.user()?.id && p.status === 'pendiente'),
+    this.db().payments.find((p) => p.userId === this.sessionId() && p.status === 'pendiente'),
   );
 
+  /** El trigger on_payment_update activa el plan y avisa al usuario. */
   resolvePayment(id: string, approve: boolean) {
-    this.update((db) => {
-      const p = db.payments.find((x) => x.id === id)!;
-      p.status = approve ? 'aprobado' : 'rechazado';
-      const u = db.users.find((x) => x.id === p.userId)!;
-      if (approve) {
-        u.plan = p.plan;
-        u.planUntil = new Date(Date.now() + p.months * 30 * day).toISOString();
-      }
-      pushNotification(db, u.id, approve ? '¡Pago confirmado! Tu plan ya está activo.' : 'No pudimos verificar tu Pago Móvil. Revisa la referencia e intenta de nuevo.', '/planes');
-    });
+    return this.act(
+      this.sb.from('payments').update({ status: approve ? 'aprobado' : 'rechazado' }).eq('id', id),
+      approve ? 'Pago aprobado: plan activado.' : 'Pago rechazado.',
+    );
   }
 
   invite(candidateId: string, vacancyId: string) {
-    const vac = this.vacancy(vacancyId)!;
-    this.update((db) => pushNotification(db, candidateId, `${vac.companyName} te invita a postularte: ${vac.title}`, `/empleos/${vac.id}`));
+    return this.act(this.sb.rpc('invite_candidate', { candidate: candidateId, vacancy: vacancyId }), 'Invitación enviada.');
   }
 }

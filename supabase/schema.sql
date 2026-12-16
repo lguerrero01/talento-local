@@ -1,0 +1,445 @@
+-- Talento Local · esquema Supabase
+-- Ejecutar completo en el SQL Editor. Es idempotente para funciones, políticas y triggers.
+
+-- ============ Tablas ============
+create table if not exists public.profiles (
+  id uuid primary key references auth.users on delete cascade,
+  role text not null default 'candidato' check (role in ('candidato', 'empresa', 'admin')),
+  name text not null default '',
+  email text not null default '',
+  phone text not null default '',
+  plan text not null default 'free' check (plan in ('free', 'pro', 'emprendedor', 'pyme', 'corporativo')),
+  plan_until timestamptz,
+  profile jsonb,   -- {city, area, years, modality, availability, headline}
+  company jsonb,   -- {name, rif, city, verified}
+  ats jsonb,       -- último resultado del auditor
+  ats_scans int not null default 0,
+  created_at timestamptz not null default now()
+);
+
+create table if not exists public.vacancies (
+  id uuid primary key default gen_random_uuid(),
+  company_id uuid references public.profiles on delete cascade,
+  company_name text not null default '',
+  title text not null,
+  city text not null,
+  area text not null,
+  modality text not null default 'Presencial',
+  salary_min int,
+  salary_max int,
+  description text not null default '',
+  requirements text[] not null default '{}',
+  questions text[] not null default '{}',
+  created_at timestamptz not null default now(),
+  expires_at timestamptz not null default now() + interval '30 days',
+  featured boolean not null default false,
+  active boolean not null default true
+);
+
+create table if not exists public.applications (
+  id uuid primary key default gen_random_uuid(),
+  vacancy_id uuid not null references public.vacancies on delete cascade,
+  candidate_id uuid not null references public.profiles on delete cascade,
+  status text not null default 'enviado' check (status in ('enviado', 'visto', 'revision', 'entrevista', 'finalizado')),
+  answers text[] not null default '{}',
+  created_at timestamptz not null default now(),
+  seen_at timestamptz,
+  chat_open boolean not null default false,
+  feedback text,
+  unique (vacancy_id, candidate_id)
+);
+
+create table if not exists public.messages (
+  id uuid primary key default gen_random_uuid(),
+  application_id uuid not null references public.applications on delete cascade,
+  from_id uuid not null references public.profiles on delete cascade,
+  text text not null check (length(text) between 1 and 2000),
+  at timestamptz not null default now()
+);
+
+create table if not exists public.notifications (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null references public.profiles on delete cascade,
+  text text not null,
+  link text not null default '/',
+  at timestamptz not null default now(),
+  visible_at timestamptz not null default now(),
+  read boolean not null default false
+);
+
+create table if not exists public.payments (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null references public.profiles on delete cascade,
+  plan text not null check (plan in ('pro', 'pyme', 'corporativo')),
+  months int not null default 1 check (months in (1, 3)),
+  amount_usd numeric(10, 2) not null,
+  amount_bs numeric(14, 2) not null,
+  reference text not null check (reference ~ '^[0-9]{4,6}$'),
+  phone text not null,
+  status text not null default 'pendiente' check (status in ('pendiente', 'aprobado', 'rechazado')),
+  created_at timestamptz not null default now()
+);
+
+drop index if exists public.vacancies_city_area;
+create index if not exists vacancies_company on public.vacancies (company_id);
+create index if not exists payments_user on public.payments (user_id);
+create index if not exists applications_vacancy on public.applications (vacancy_id);
+create index if not exists applications_candidate on public.applications (candidate_id);
+create index if not exists messages_application on public.messages (application_id, at);
+create index if not exists notifications_user on public.notifications (user_id, at desc);
+
+-- ============ Helpers (security definer: evitan recursión de RLS) ============
+create or replace function public.auth_role() returns text
+language sql stable security definer set search_path = public as $$
+  select role from profiles where id = auth.uid()
+$$;
+
+create or replace function public.is_admin() returns boolean
+language sql stable security definer set search_path = public as $$
+  select coalesce((select role = 'admin' from profiles where id = auth.uid()), false)
+$$;
+
+/** Plan vigente: un plan pago vencido vuelve al gratis de su rol. */
+create or replace function public.effective_plan(p profiles) returns text
+language sql stable as $$
+  select case
+    when p.plan_until is not null and p.plan_until < now() then (case when p.role = 'empresa' then 'emprendedor' else 'free' end)
+    else p.plan end
+$$;
+
+create or replace function public.auth_plan() returns text
+language sql stable security definer set search_path = public as $$
+  select effective_plan(p) from profiles p where id = auth.uid()
+$$;
+
+create or replace function public.notify(uid uuid, msg text, url text, delay interval default '0') returns void
+language sql security definer set search_path = public as $$
+  insert into notifications (user_id, text, link, visible_at) values (uid, msg, url, now() + delay)
+$$;
+revoke execute on function public.notify(uuid, text, text, interval) from public, anon, authenticated;
+
+-- ============ Alta de usuario ============
+create or replace function public.handle_new_user() returns trigger
+language plpgsql security definer set search_path = public as $$
+declare
+  meta jsonb := coalesce(new.raw_user_meta_data, '{}');
+  r text := case when meta->>'role' = 'empresa' then 'empresa' else 'candidato' end;
+begin
+  if lower(new.email) = 'curriculumdigitalesrd@gmail.com' then r := 'admin'; end if;
+  insert into profiles (id, role, name, email, phone, plan, company)
+  values (
+    new.id, r, coalesce(meta->>'name', ''), coalesce(new.email, ''), coalesce(meta->>'phone', ''),
+    case when r = 'empresa' then 'emprendedor' else 'free' end,
+    case when r = 'empresa' then jsonb_build_object('name', meta->>'company_name', 'rif', meta->>'rif', 'city', meta->>'city', 'verified', false) end
+  );
+  return new;
+end $$;
+
+drop trigger if exists on_auth_user_created on auth.users;
+create trigger on_auth_user_created after insert on auth.users
+  for each row execute function public.handle_new_user();
+
+/** Solo admin cambia rol, plan, vencimiento o el sello de verificada. */
+create or replace function public.protect_profile() returns trigger
+language plpgsql security definer set search_path = public as $$
+begin
+  if not is_admin() and current_user = 'authenticated' then
+    new.role := old.role;
+    new.plan := old.plan;
+    new.plan_until := old.plan_until;
+    new.email := old.email;
+    if old.company is not null then
+      new.company := jsonb_set(coalesce(new.company, old.company), '{verified}', coalesce(old.company->'verified', 'false'));
+    end if;
+  end if;
+  return new;
+end $$;
+
+drop trigger if exists protect_profile on public.profiles;
+create trigger protect_profile before update on public.profiles
+  for each row execute function public.protect_profile();
+
+-- ============ Vacantes ============
+create or replace function public.before_vacancy() returns trigger
+language plpgsql security definer set search_path = public as $$
+declare
+  me profiles;
+  plan text;
+  max_active int;
+  days int;
+begin
+  select * into me from profiles where id = new.company_id;
+  if me.role <> 'empresa' then raise exception 'Solo empresas publican vacantes'; end if;
+  plan := effective_plan(me);
+  max_active := case plan when 'emprendedor' then 1 when 'pyme' then 5 else 1000000 end;
+  days := case plan when 'emprendedor' then 15 else 30 end;
+  if (select count(*) from vacancies where company_id = new.company_id and active and expires_at > now()) >= max_active then
+    raise exception 'Tu plan permite % vacante(s) activa(s). Mejora tu plan para publicar más.', max_active;
+  end if;
+  new.company_name := coalesce(me.company->>'name', me.name);
+  new.created_at := now();
+  new.expires_at := now() + make_interval(days => days);
+  new.featured := plan = 'corporativo';
+  new.active := true;
+  return new;
+end $$;
+
+drop trigger if exists before_vacancy on public.vacancies;
+create trigger before_vacancy before insert on public.vacancies
+  for each row when (new.company_id is not null) execute function public.before_vacancy();
+
+/** Alertas: candidatos de la misma ciudad y área. Pro al instante, gratis 24 h después. */
+create or replace function public.after_vacancy() returns trigger
+language plpgsql security definer set search_path = public as $$
+begin
+  insert into notifications (user_id, text, link, visible_at)
+  select p.id, 'Nueva vacante en ' || new.city || ': ' || new.title, '/empleos/' || new.id,
+         now() + case when effective_plan(p) = 'pro' then interval '0' else interval '24 hours' end
+  from profiles p
+  where p.role = 'candidato' and p.profile->>'city' = new.city and p.profile->>'area' = new.area;
+  return new;
+end $$;
+
+drop trigger if exists after_vacancy on public.vacancies;
+create trigger after_vacancy after insert on public.vacancies
+  for each row execute function public.after_vacancy();
+
+-- ============ Postulaciones ============
+create or replace function public.before_application() returns trigger
+language plpgsql security definer set search_path = public as $$
+declare
+  me profiles;
+begin
+  select * into me from profiles where id = new.candidate_id;
+  if effective_plan(me) = 'free' and (
+    select count(*) from applications where candidate_id = new.candidate_id and created_at >= date_trunc('month', now())
+  ) >= 5 then
+    raise exception 'Llegaste al límite de 5 postulaciones del mes. Hazte Pro para postularte sin límite.';
+  end if;
+  new.status := 'enviado';
+  new.created_at := now();
+  new.seen_at := null;
+  new.chat_open := false;
+  new.feedback := null;
+  return new;
+end $$;
+
+drop trigger if exists before_application on public.applications;
+create trigger before_application before insert on public.applications
+  for each row execute function public.before_application();
+
+create or replace function public.on_application_update() returns trigger
+language plpgsql security definer set search_path = public as $$
+declare
+  v vacancies;
+  label text;
+begin
+  new.vacancy_id := old.vacancy_id;
+  new.candidate_id := old.candidate_id;
+  if new.status <> 'enviado' and new.seen_at is null then new.seen_at := now(); end if;
+  if new.status = 'entrevista' then new.chat_open := true; end if;
+  if new.status <> old.status then
+    select * into v from vacancies where id = new.vacancy_id;
+    label := case new.status when 'visto' then 'CV visto' when 'revision' then 'En revisión' when 'entrevista' then 'Entrevista' when 'finalizado' then 'Finalizado' else 'Enviado' end;
+    perform notify(new.candidate_id, v.company_name || ': tu postulación a "' || v.title || '" pasó a ' || label, '/panel');
+  end if;
+  return new;
+end $$;
+
+drop trigger if exists on_application_update on public.applications;
+create trigger on_application_update before update on public.applications
+  for each row execute function public.on_application_update();
+
+-- ============ Mensajes ============
+create or replace function public.after_message() returns trigger
+language plpgsql security definer set search_path = public as $$
+declare
+  a applications;
+  v vacancies;
+  sender profiles;
+begin
+  select * into a from applications where id = new.application_id;
+  select * into v from vacancies where id = a.vacancy_id;
+  select * into sender from profiles where id = new.from_id;
+  if new.from_id = a.candidate_id then
+    perform notify(v.company_id, 'Nuevo mensaje de ' || sender.name, '/empresa/vacante/' || v.id);
+  else
+    perform notify(a.candidate_id, 'Nuevo mensaje de ' || v.company_name, '/panel');
+  end if;
+  return new;
+end $$;
+
+drop trigger if exists after_message on public.messages;
+create trigger after_message after insert on public.messages
+  for each row execute function public.after_message();
+
+-- ============ Pagos ============
+create or replace function public.before_payment() returns trigger
+language plpgsql security definer set search_path = public as $$
+begin
+  new.status := 'pendiente';
+  new.created_at := now();
+  return new;
+end $$;
+
+drop trigger if exists before_payment on public.payments;
+create trigger before_payment before insert on public.payments
+  for each row execute function public.before_payment();
+
+create or replace function public.on_payment_update() returns trigger
+language plpgsql security definer set search_path = public as $$
+begin
+  if new.status = old.status then return new; end if;
+  if new.status = 'aprobado' then
+    update profiles set plan = new.plan, plan_until = now() + make_interval(days => 30 * new.months) where id = new.user_id;
+    perform notify(new.user_id, '¡Pago confirmado! Tu plan ya está activo.', '/planes');
+  elsif new.status = 'rechazado' then
+    perform notify(new.user_id, 'No pudimos verificar tu Pago Móvil. Revisa la referencia e intenta de nuevo.', '/planes');
+  end if;
+  return new;
+end $$;
+
+drop trigger if exists on_payment_update on public.payments;
+create trigger on_payment_update after update on public.payments
+  for each row execute function public.on_payment_update();
+
+-- ============ RPC: invitar candidato (Plan Corporativo) ============
+create or replace function public.invite_candidate(candidate uuid, vacancy uuid) returns void
+language plpgsql security definer set search_path = public as $$
+declare
+  v vacancies;
+begin
+  select * into v from vacancies where id = vacancy and company_id = auth.uid();
+  if v.id is null or auth_plan() <> 'corporativo' then raise exception 'No autorizado'; end if;
+  perform notify(candidate, v.company_name || ' te invita a postularte: ' || v.title, '/empleos/' || v.id);
+end $$;
+
+-- ============ Vista pública de empresas (sin contacto) ============
+create or replace view public.public_companies as
+  select id, company, effective_plan(p) as plan from profiles p where role = 'empresa';
+
+-- ============ RLS ============
+-- (select fn()) hace que Postgres evalúe la función una vez por consulta y no por fila.
+alter table public.profiles enable row level security;
+alter table public.vacancies enable row level security;
+alter table public.applications enable row level security;
+alter table public.messages enable row level security;
+alter table public.notifications enable row level security;
+alter table public.payments enable row level security;
+
+drop policy if exists profiles_select on public.profiles;
+create policy profiles_select on public.profiles for select to authenticated using (
+  id = (select auth.uid())
+  or (select is_admin())
+  or (role = 'candidato' and (select auth_role()) = 'empresa' and (
+    (select auth_plan()) = 'corporativo'
+    or exists (select 1 from applications a join vacancies v on v.id = a.vacancy_id where a.candidate_id = profiles.id and v.company_id = (select auth.uid()))
+  ))
+);
+drop policy if exists profiles_update on public.profiles;
+create policy profiles_update on public.profiles for update to authenticated using (id = (select auth.uid()) or (select is_admin()));
+
+drop policy if exists vacancies_select on public.vacancies;
+create policy vacancies_select on public.vacancies for select to anon, authenticated using (
+  (active and expires_at > now()) or company_id = (select auth.uid()) or (select is_admin())
+);
+drop policy if exists vacancies_insert on public.vacancies;
+create policy vacancies_insert on public.vacancies for insert to authenticated with check (company_id = (select auth.uid()));
+drop policy if exists vacancies_update on public.vacancies;
+create policy vacancies_update on public.vacancies for update to authenticated using (company_id = (select auth.uid()) or (select is_admin()));
+
+drop policy if exists applications_select on public.applications;
+create policy applications_select on public.applications for select to authenticated using (
+  candidate_id = (select auth.uid()) or (select is_admin())
+  or exists (select 1 from vacancies v where v.id = vacancy_id and v.company_id = (select auth.uid()))
+);
+drop policy if exists applications_insert on public.applications;
+create policy applications_insert on public.applications for insert to authenticated with check (
+  candidate_id = (select auth.uid()) and (select auth_role()) = 'candidato'
+);
+drop policy if exists applications_update on public.applications;
+create policy applications_update on public.applications for update to authenticated using (
+  exists (select 1 from vacancies v where v.id = vacancy_id and v.company_id = (select auth.uid()))
+);
+
+drop policy if exists messages_select on public.messages;
+create policy messages_select on public.messages for select to authenticated using (
+  exists (select 1 from applications a join vacancies v on v.id = a.vacancy_id
+          where a.id = application_id and (a.candidate_id = (select auth.uid()) or v.company_id = (select auth.uid())))
+);
+drop policy if exists messages_insert on public.messages;
+create policy messages_insert on public.messages for insert to authenticated with check (
+  from_id = (select auth.uid()) and exists (
+    select 1 from applications a join vacancies v on v.id = a.vacancy_id
+    where a.id = application_id and a.chat_open and (a.candidate_id = (select auth.uid()) or v.company_id = (select auth.uid())))
+);
+
+drop policy if exists notifications_select on public.notifications;
+create policy notifications_select on public.notifications for select to authenticated using (user_id = (select auth.uid()) and visible_at <= now());
+drop policy if exists notifications_update on public.notifications;
+create policy notifications_update on public.notifications for update to authenticated using (user_id = (select auth.uid()));
+
+drop policy if exists payments_select on public.payments;
+create policy payments_select on public.payments for select to authenticated using (user_id = (select auth.uid()) or (select is_admin()));
+drop policy if exists payments_insert on public.payments;
+create policy payments_insert on public.payments for insert to authenticated with check (
+  user_id = (select auth.uid()) and (
+    ((select auth_role()) = 'candidato' and plan = 'pro') or ((select auth_role()) = 'empresa' and plan in ('pyme', 'corporativo'))
+  )
+);
+drop policy if exists payments_update on public.payments;
+create policy payments_update on public.payments for update to authenticated using ((select is_admin()));
+
+-- ============ Storage: CVs privados ============
+insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
+values ('cvs', 'cvs', false, 5242880, array['application/pdf', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'])
+on conflict (id) do nothing;
+
+drop policy if exists cvs_own on storage.objects;
+create policy cvs_own on storage.objects for all to authenticated
+  using (bucket_id = 'cvs' and (storage.foldername(name))[1] = (select auth.uid())::text)
+  with check (bucket_id = 'cvs' and (storage.foldername(name))[1] = (select auth.uid())::text);
+
+drop policy if exists cvs_company on storage.objects;
+create policy cvs_company on storage.objects for select to authenticated using (
+  bucket_id = 'cvs' and exists (
+    select 1 from public.applications a join public.vacancies v on v.id = a.vacancy_id
+    where a.candidate_id::text = (storage.foldername(name))[1] and v.company_id = (select auth.uid()))
+);
+
+-- ============ Realtime ============
+do $$
+declare t text;
+begin
+  foreach t in array array['messages', 'notifications', 'applications'] loop
+    if not exists (select 1 from pg_publication_tables where pubname = 'supabase_realtime' and tablename = t) then
+      execute format('alter publication supabase_realtime add table public.%I', t);
+    end if;
+  end loop;
+end $$;
+
+-- ============ Vacantes de ejemplo (sin empresa dueña) ============
+insert into public.vacancies (company_name, title, city, area, modality, salary_min, salary_max, description, requirements, questions, featured, created_at)
+select * from (values
+  ('Grupo Ávila Retail', 'Ejecutivo(a) de Ventas Corporativas', 'Caracas', 'Ventas y Comercial', 'Presencial', 450, 700, 'Atender cartera de clientes corporativos en Chacao y Las Mercedes. Comisiones atractivas.', array['2+ años en ventas B2B', 'Manejo de CRM', 'Vehículo propio (deseable)'], array['¿Tienes disponibilidad inmediata?', '¿Cuentas con vehículo propio?'], true, now() - interval '1 day'),
+  ('Grupo Ávila Retail', 'Cajero(a) – Tienda Sambil', 'Caracas', 'Atención al Cliente', 'Presencial', 250, 320, 'Atención en caja y punto de venta en tienda por departamento. Turnos rotativos.', array['Experiencia en caja', 'Manejo de punto de venta', 'Bachiller'], array['¿Tienes disponibilidad inmediata?'], false, now() - interval '2 days'),
+  ('Grupo Ávila Retail', 'Community Manager', 'Caracas', 'Marketing y Diseño', 'Híbrido', 400, 550, 'Gestión de redes sociales de 3 marcas del grupo. Planificación de contenido y reportes mensuales.', array['Portafolio de redes', 'Canva / Photoshop', 'Meta Ads'], array['¿Tienes disponibilidad inmediata?'], false, now() - interval '4 days'),
+  ('Farmacia La Esquina', 'Auxiliar de Farmacia', 'Valencia', 'Salud', 'Presencial', 280, 350, 'Despacho de medicamentos, control de inventario y atención al público en sede San Diego.', array['Curso de auxiliar de farmacia', '1 año de experiencia', 'Disponibilidad fines de semana'], array['¿Tienes disponibilidad inmediata?'], true, now() - interval '1 day'),
+  ('Farmacia La Esquina', 'Analista Contable', 'Valencia', 'Administración y Finanzas', 'Presencial', 500, 650, 'Registro contable, conciliaciones bancarias y declaraciones de IVA e ISLR.', array['Lic. en Contaduría', 'Dominio de Excel', 'Experiencia con SENIAT'], array['¿Tienes disponibilidad inmediata?'], false, now() - interval '6 days'),
+  ('Distribuidora Andina', 'Chofer Repartidor (Licencia 4ta)', 'Mérida', 'Logística y Transporte', 'Presencial', 300, 400, 'Distribución de mercancía a comercios del estado Mérida. Ruta fija de lunes a sábado.', array['Licencia de 4to grado', 'Certificado médico vigente', 'Conocer rutas de Mérida'], array['¿Tienes licencia de 4to grado vigente?'], false, now() - interval '3 days'),
+  ('Distribuidora Andina', 'Jefe(a) de Almacén', 'Mérida', 'Logística y Transporte', 'Presencial', 600, 800, 'Liderar equipo de 6 personas, control de kardex, recepción y despacho.', array['3+ años en almacén', 'Manejo de kardex', 'Liderazgo de equipos'], array['¿Tienes disponibilidad inmediata?'], true, now() - interval '8 days'),
+  ('Café Pilón Maracay', 'Barista', 'Maracay', 'Gastronomía y Turismo', 'Presencial', 220, 300, 'Preparación de bebidas de café de especialidad y atención en barra.', array['Experiencia como barista', 'Certificado de manipulación de alimentos'], array['¿Tienes disponibilidad inmediata?'], false, now() - interval '2 days'),
+  ('TecnoServicios Zulia', 'Técnico(a) de Soporte IT', 'Maracaibo', 'Tecnología', 'Presencial', 450, 600, 'Soporte a usuarios, redes y mantenimiento de equipos en clientes corporativos.', array['TSU en Informática', 'Redes y cableado', 'Windows / Linux'], array['¿Tienes disponibilidad inmediata?'], false, now() - interval '1 day'),
+  ('TecnoServicios Zulia', 'Desarrollador(a) Angular', 'Maracaibo', 'Tecnología', 'Remoto', 900, 1300, 'Desarrollo de aplicaciones web para clientes de la región. Equipo ágil.', array['2+ años con Angular y TypeScript', 'Git', 'Consumo de APIs REST'], array['¿Tienes disponibilidad inmediata?'], true, now() - interval '5 days'),
+  ('Grupo Ávila Retail', 'Supervisor(a) de Tienda', 'Barquisimeto', 'Ventas y Comercial', 'Presencial', 550, 700, 'Supervisar equipo de ventas, inventario y cumplimiento de metas en tienda Barquisimeto.', array['Experiencia en retail', 'Manejo de personal', 'Metas comerciales'], array['¿Tienes disponibilidad inmediata?'], false, now() - interval '3 days'),
+  ('Farmacia La Esquina', 'Enfermero(a) Turno Noche', 'Valencia', 'Salud', 'Presencial', null, null, 'Atención de pacientes en área de emergencia. Turno 7pm a 7am.', array['Lic. o TSU en Enfermería', 'Bioseguridad', 'Disponibilidad nocturna'], array['¿Tienes disponibilidad inmediata?'], false, now() - interval '9 days')
+) as s(company_name, title, city, area, modality, salary_min, salary_max, description, requirements, questions, featured, created_at)
+where not exists (select 1 from public.vacancies where company_id is null);
+
+-- ============ Permisos (las filas visibles las decide RLS) ============
+grant usage on schema public to anon, authenticated;
+grant select on public.vacancies, public.public_companies to anon;
+grant select, insert, update on public.profiles, public.vacancies, public.applications, public.messages, public.notifications, public.payments to authenticated;
+grant select on public.public_companies to authenticated;
+grant execute on function public.auth_role(), public.is_admin(), public.auth_plan(), public.effective_plan(public.profiles) to anon, authenticated;
+grant execute on function public.invite_candidate(uuid, uuid) to authenticated;

@@ -2,7 +2,6 @@ import { Component, computed, inject, input, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { STATUS_LABEL, STATUS_ORDER } from '../core/config';
-import { AppStatus } from '../core/models';
 import { Store } from '../core/store';
 import { Chat } from '../shared/chat';
 import { Icon } from '../shared/icon';
@@ -68,11 +67,14 @@ type Sort = 'ats' | 'years' | 'recent';
                         @if (a.chatOpen) { <p class="small mb-0">{{ c.email }} · {{ c.phone }}</p> }
                         @else { <p class="small muted mb-0"><app-icon name="lock" [size]="14" /> Se muestra al abrir el chat (protege al candidato).</p> }
                       </div>
+                      @if (c.ats?.cvPath; as path) {
+                        <button class="btn btn-outline btn-sm cv" (click)="store.openCv(path)"><app-icon name="file" [size]="16" /> Ver CV</button>
+                      }
                       <div>
                         <p class="label">Mover a</p>
                         <div class="row statuses">
                           @for (s of order; track s) {
-                            <button class="btn btn-sm" [class.btn-primary]="a.status === s" [class.btn-outline]="a.status !== s" (click)="setStatus(a.id, s)">{{ label[s] }}</button>
+                            <button class="btn btn-sm" [class.btn-primary]="a.status === s" [class.btn-outline]="a.status !== s" (click)="store.setStatus(a.id, s, 'Estado cambiado a ' + label[s] + '. Notificamos al candidato.')">{{ label[s] }}</button>
                           }
                         </div>
                         <p class="xs muted mb-0">El candidato recibe una notificación con cada cambio.</p>
@@ -81,7 +83,7 @@ type Sort = 'ats' | 'years' | 'recent';
                         <label class="label" [for]="'fb' + a.id">Feedback para el candidato</label>
                         <div class="row nowrap">
                           <input class="input" [id]="'fb' + a.id" #fb [value]="a.feedback ?? ''" placeholder="Ej. Buen perfil, nos falta experiencia en CRM" />
-                          <button class="btn btn-outline btn-sm" (click)="feedback(a.id, fb.value)">Guardar</button>
+                          <button class="btn btn-outline btn-sm" (click)="store.setFeedback(a.id, fb.value.trim())">Guardar</button>
                         </div>
                       </div>
                     </div>
@@ -140,6 +142,7 @@ type Sort = 'ats' | 'years' | 'recent';
     .detail { padding: 16px; border-top: 1px solid var(--border); background: #fcfeff; }
     .label { margin: 0 0 6px; }
     .no { color: var(--danger); }
+    .cv { align-self: flex-start; }
     .statuses { gap: 6px; margin-bottom: 4px; }
     .nowrap { flex-wrap: nowrap; }
     .upsell { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; margin-top: 12px; background: var(--primary-50); border-color: var(--border-strong); }
@@ -180,15 +183,5 @@ export class Applicants {
     const open = this.openId() === id ? null : id;
     this.openId.set(open);
     if (open) this.store.markSeen(open);
-  }
-
-  setStatus(id: string, s: AppStatus) {
-    this.store.setStatus(id, s);
-    this.store.notify(`Estado cambiado a ${STATUS_LABEL[s]}. Notificamos al candidato.`);
-  }
-
-  feedback(id: string, text: string) {
-    this.store.setFeedback(id, text.trim());
-    this.store.notify('Feedback guardado.');
   }
 }

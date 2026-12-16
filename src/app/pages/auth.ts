@@ -25,17 +25,9 @@ import { Icon } from '../shared/icon';
               <input id="pass" class="input" type="password" name="password" ngModel required autocomplete="current-password" />
             </div>
             @if (error()) { <p class="error mb-0" role="alert">{{ error() }}</p> }
-            <button class="btn btn-primary btn-block" type="submit">Entrar</button>
+            <button class="btn btn-primary btn-block" type="submit" [disabled]="busy()">{{ busy() ? 'Entrando…' : 'Entrar' }}</button>
           </form>
           <p class="small center">¿No tienes cuenta? <a routerLink="/registro">Créala gratis</a></p>
-
-          <hr class="divider" />
-          <p class="label">Cuentas de demostración</p>
-          <div class="demo">
-            @for (d of demos; track d.email) {
-              <button class="btn btn-outline btn-sm" (click)="demo(d.email, d.pass)"><app-icon [name]="d.icon" [size]="16" /> {{ d.label }}</button>
-            }
-          </div>
         } @else {
           <span class="chip">Paso 1 de 2 · Registro rápido</span>
           <h1>Crea tu cuenta gratis</h1>
@@ -80,7 +72,7 @@ import { Icon } from '../shared/icon';
               <span class="hint">Mínimo 6 caracteres.</span>
             </div>
             @if (error()) { <p class="error mb-0" role="alert">{{ error() }}</p> }
-            <button class="btn btn-cta btn-block" type="submit">Crear cuenta</button>
+            <button class="btn btn-cta btn-block" type="submit" [disabled]="busy()">{{ busy() ? 'Creando…' : 'Crear cuenta' }}</button>
           </form>
           <p class="small center">¿Ya tienes cuenta? <a routerLink="/entrar">Entrar</a></p>
         }
@@ -91,8 +83,6 @@ import { Icon } from '../shared/icon';
     .wrap { display: grid; place-items: center; padding-block: 40px; }
     .box { width: 100%; max-width: 460px; padding: 28px; display: flex; flex-direction: column; gap: 12px; }
     h1 { font-size: 1.75rem; margin: 4px 0 0; }
-    .demo { display: grid; gap: 8px; }
-    .demo .btn { justify-content: flex-start; }
     .seg { margin-bottom: 4px; }
     .seg button { padding: 0 8px; }
   `,
@@ -105,25 +95,22 @@ export class Auth {
   mode = computed(() => this.route.snapshot.data['mode'] as 'login' | 'register');
   role = signal<Role>(this.route.snapshot.queryParamMap.get('rol') === 'empresa' ? 'empresa' : 'candidato');
   error = signal('');
-  demos = [
-    { label: 'Candidata (María, plan gratis)', email: 'demo@talento.local', pass: 'demo123', icon: 'user' },
-    { label: 'Empresa (Grupo Ávila, Corporativo)', email: 'empresa@talento.local', pass: 'demo123', icon: 'building' },
-    { label: 'Administrador (aprobar pagos)', email: 'admin@talento.local', pass: 'admin123', icon: 'shield' },
-  ];
+  busy = signal(false);
 
-  private go() {
+  /** Corre la acción con el botón bloqueado; si no hay error, va al panel. */
+  private async submit(action: () => Promise<string | null>, ok?: string) {
+    this.busy.set(true);
+    this.error.set('');
+    const err = await action();
+    this.busy.set(false);
+    if (err) return this.error.set(err);
+    if (ok) this.store.notify(ok);
     this.router.navigateByUrl(this.store.homeUrl());
   }
 
   login(f: NgForm) {
     if (f.invalid) return this.error.set('Completa correo y contraseña.');
-    if (!this.store.login(f.value.email, f.value.password)) return this.error.set('Correo o contraseña incorrectos.');
-    this.go();
-  }
-
-  demo(email: string, pass: string) {
-    this.store.login(email, pass);
-    this.go();
+    this.submit(() => this.store.login(f.value.email, f.value.password));
   }
 
   register(f: NgForm) {
@@ -132,12 +119,13 @@ export class Auth {
       return this.error.set('Revisa los campos: todos son obligatorios y el teléfono debe tener 10 dígitos o más.');
     }
     const v = f.value;
-    const err = this.store.register({
-      name: v.name, email: v.email, phone: v.phone, password: v.password, role: this.role(),
-      company: this.role() === 'empresa' ? { name: v.companyName, rif: v.rif, city: v.city } : undefined,
-    });
-    if (err) return this.error.set(err);
-    this.store.notify('¡Cuenta creada!');
-    this.go();
+    this.submit(
+      () =>
+        this.store.register({
+          name: v.name, email: v.email, phone: v.phone, password: v.password, role: this.role(),
+          company: this.role() === 'empresa' ? { name: v.companyName, rif: v.rif, city: v.city } : undefined,
+        }),
+      '¡Cuenta creada!',
+    );
   }
 }

@@ -14,15 +14,9 @@ export class App {
   private router = inject(Router);
   menuOpen = signal(false);
 
-  logout() {
-    this.store.logout();
+  async logout() {
     this.menuOpen.set(false);
+    await this.store.logout();
     this.router.navigateByUrl('/');
-  }
-
-  reset() {
-    this.store.resetDemo();
-    this.router.navigateByUrl('/');
-    this.store.notify('Datos de demo restaurados.');
   }
 }

@@ -8,6 +8,7 @@
     "watch": "ng build --watch --configuration development",
     "test": "ng test",
     "deploy": "node scripts/deploy.mjs",
+    "deploy:cpanel": "node scripts/deploy-cpanel.mjs",
     "test:ci": "ng test --watch=false --browsers=ChromeCI"
   },
   "prettier": {

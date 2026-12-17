@@ -38,6 +38,14 @@ npm run build
 
 Están en la tabla `plans` de Supabase. Desde ahí los leen tanto la base como la app. Para cambiar un precio o un límite, se edita esa tabla. Los valores de `config.ts` son solo los iniciales.
 
+## Publicar en empleatedigital.com (cPanel)
+
+```bash
+CPANEL_HOST=pi.dnsov.com CPANEL_USER=empleate CPANEL_PASS='...' npm run deploy:cpanel
+```
+
+Compila y sube `dist` a `public_html`, pisando los archivos. Agrega `deploy/cpanel/.htaccess`, que fuerza https y sirve los `.mjs` como JavaScript (el lector de PDF los necesita). La contraseña nunca va al repo.
+
 ## Publicar en GitHub Pages
 
 ```bash

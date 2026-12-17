@@ -484,7 +484,7 @@ create index if not exists cv_documents_updated on public.cv_documents (updated_
 
 /** Quién y cuándo tocó cada CV lo pone la base, no el cliente. */
 create or replace function public.before_cv_document() returns trigger
-language plpgsql set search_path = public as $
+language plpgsql set search_path = public as $$
 begin
   if tg_op = 'INSERT' then
     new.created_by := auth.uid();
@@ -496,7 +496,7 @@ begin
   new.updated_by := auth.uid();
   new.updated_at := now();
   return new;
-end $;
+end $$;
 drop trigger if exists before_cv_document on public.cv_documents;
 create trigger before_cv_document before insert or update on public.cv_documents
   for each row execute function public.before_cv_document();

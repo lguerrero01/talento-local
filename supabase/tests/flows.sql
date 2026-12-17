@@ -132,10 +132,10 @@ reset role;
 select set_config('request.jwt.claims', '{"sub":"11111111-1111-4111-8111-111111111111","role":"authenticated"}', false);
 set role authenticated;
 insert into r(step, result) select '24d candidato ve CVs del editor (debe 0)', count(*)::text from cv_documents;
-do $ begin
+do $$ begin
   insert into cv_documents (data) values ('{}');
   insert into r(step, result) values ('24e candidato guarda CV (debe fallar)', 'NO FALLÓ');
-exception when others then insert into r(step, result) values ('24e candidato guarda CV (debe fallar)', 'OK: ' || sqlerrm); end $;
+exception when others then insert into r(step, result) values ('24e candidato guarda CV (debe fallar)', 'OK: ' || sqlerrm); end $$;
 reset role;
 delete from cv_documents where client_name like 'Cliente Test%';
 

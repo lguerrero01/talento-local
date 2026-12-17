@@ -468,6 +468,45 @@ create policy cvs_company on storage.objects for select to authenticated using (
     where a.candidate_id::text = (storage.foldername(name))[1] and v.company_id = (select auth.uid()))
 );
 
+-- ============ CVs del editor (cv.empleatedigital.com) ============
+-- El equipo de Curriculum Digitales arma CVs de clientes y los guarda aquí. Solo el admin los ve.
+create table if not exists public.cv_documents (
+  id uuid primary key default gen_random_uuid(),
+  data jsonb not null,
+  client_name text generated always as (coalesce(data->'personal'->>'nombre', '')) stored,
+  client_role text generated always as (coalesce(data->'personal'->>'cargo', '')) stored,
+  created_by uuid references public.profiles on delete set null,
+  updated_by uuid references public.profiles on delete set null,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+create index if not exists cv_documents_updated on public.cv_documents (updated_at desc);
+
+/** Quién y cuándo tocó cada CV lo pone la base, no el cliente. */
+create or replace function public.before_cv_document() returns trigger
+language plpgsql set search_path = public as $
+begin
+  if tg_op = 'INSERT' then
+    new.created_by := auth.uid();
+    new.created_at := now();
+  else
+    new.created_by := old.created_by;
+    new.created_at := old.created_at;
+  end if;
+  new.updated_by := auth.uid();
+  new.updated_at := now();
+  return new;
+end $;
+drop trigger if exists before_cv_document on public.cv_documents;
+create trigger before_cv_document before insert or update on public.cv_documents
+  for each row execute function public.before_cv_document();
+
+alter table public.cv_documents enable row level security;
+drop policy if exists cv_documents_admin on public.cv_documents;
+create policy cv_documents_admin on public.cv_documents for all to authenticated
+  using ((select is_admin())) with check ((select is_admin()));
+grant select, insert, update, delete on public.cv_documents to authenticated;
+
 -- ============ Realtime ============
 do $$
 declare t text;

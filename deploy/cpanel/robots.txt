@@ -1,0 +1,8 @@
+User-agent: *
+Allow: /
+Disallow: /panel
+Disallow: /empresa
+Disallow: /admin
+Disallow: /pago
+
+Sitemap: https://empleatedigital.com/sitemap.xml

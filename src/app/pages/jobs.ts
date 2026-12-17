@@ -1,13 +1,12 @@
 import { Location } from '@angular/common';
 import { Component, computed, effect, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
+import { Meta, Title } from '@angular/platform-browser';
 import { ActivatedRoute, Router } from '@angular/router';
 import { AREA_NAMES, CITIES, MODALITIES } from '../core/config';
 import { Store } from '../core/store';
 import { Icon } from '../shared/icon';
-import { EmptyState, JobCard, JobCardSkeleton } from '../shared/ui';
-
-const norm = (s: string) => s.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
+import { EmptyState, JobCard, JobCardSkeleton, fromSlug, norm, slug } from '../shared/ui';
 
 @Component({
   selector: 'app-jobs',
@@ -125,6 +124,8 @@ export class Jobs {
   private router = inject(Router);
   private location = inject(Location);
   private route = inject(ActivatedRoute);
+  private title = inject(Title);
+  private meta = inject(Meta);
   cities = CITIES;
   areas = AREA_NAMES;
   modalities = MODALITIES;
@@ -133,8 +134,10 @@ export class Jobs {
 
   private params = this.route.snapshot.queryParamMap;
   q = signal(this.params.get('q') ?? '');
-  city = signal(this.params.get('city') ?? '');
-  area = signal(this.params.get('area') ?? '');
+  // /trabajo/:city/:area es la versión indexable de los filtros ?city=&area=.
+  private path = this.route.snapshot.paramMap;
+  city = signal(fromSlug(CITIES, this.path.get('city')) || (this.params.get('city') ?? ''));
+  area = signal(fromSlug(AREA_NAMES, this.path.get('area')) || (this.params.get('area') ?? ''));
   modality = signal(this.params.get('modality') ?? '');
 
   /** Filtros de selección activos, como chips que se pueden quitar. */
@@ -171,11 +174,19 @@ export class Jobs {
 
   constructor() {
     // Refleja los filtros en la URL (compartible) sin navegar: la página solo lee la URL al entrar.
+    // Con ciudad, la URL es /trabajo/ciudad[/area]: la que indexa Google y muestra WhatsApp.
     effect((onCleanup) => {
-      const queryParams = { q: this.q() || null, city: this.city() || null, area: this.area() || null, modality: this.modality() || null };
-      const url = this.router.serializeUrl(this.router.createUrlTree([], { relativeTo: this.route, queryParams }));
+      const city = this.city(), area = this.area();
+      const path = city ? ['/trabajo', slug(city), ...(area ? [slug(area)] : [])] : ['/empleos'];
+      const queryParams = { q: this.q() || null, area: city ? null : area || null, modality: this.modality() || null };
+      const url = this.router.serializeUrl(this.router.createUrlTree(path, { queryParams }));
       const t = setTimeout(() => this.location.replaceState(url), 300);
       onCleanup(() => clearTimeout(t));
+    });
+    effect(() => {
+      const what = `${this.area() ? 'Empleos de ' + this.area() : 'Empleos'} en ${this.city() || 'Venezuela'}`;
+      this.title.setTitle(`${what} · Talento Local`);
+      this.meta.updateTag({ name: 'description', content: `${what}. Postúlate gratis y mide tu CV con el auditor ATS.` });
     });
   }
 

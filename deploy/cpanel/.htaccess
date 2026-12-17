@@ -1,4 +1,5 @@
 AddType text/javascript .mjs
+DirectoryIndex index.php
 
 RewriteEngine On
 
@@ -6,3 +7,12 @@ RewriteEngine On
 RewriteCond %{HTTPS} off
 RewriteCond %{REQUEST_URI} !^/\.well-known/
 RewriteRule ^ https://%{HTTP_HOST}%{REQUEST_URI} [L,R=301]
+
+RewriteRule ^sitemap\.xml$ sitemap.php [L]
+
+# Rutas de la app (/empleos/5, /trabajo/valencia): index.php agrega título y vista previa.
+# Un JS/CSS que no existe (deploy viejo en caché) da 404, no la app.
+RewriteCond %{REQUEST_FILENAME} !-f
+RewriteCond %{REQUEST_FILENAME} !-d
+RewriteCond %{REQUEST_URI} !\.(js|mjs|css|map|png|jpe?g|svg|ico|woff2?)$
+RewriteRule ^ index.php [L]

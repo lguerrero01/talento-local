@@ -13,6 +13,8 @@ const out = mkdtempSync(join(tmpdir(), 'gh-pages-'));
 try {
   cpSync('dist/talento-local/browser', out, { recursive: true });
   writeFileSync(join(out, '.nojekyll'), '');
+  // Sin hash, GitHub Pages sirve 404.html en rutas profundas: que sea la app.
+  cpSync(join(out, 'index.html'), join(out, '404.html'));
   run('git init -q -b gh-pages', out);
   run('git add -A', out);
   run('git commit -q -m "chore: deploy"', out);

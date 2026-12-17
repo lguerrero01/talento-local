@@ -1,6 +1,6 @@
-import { quoteUsd } from '../core/config';
+import { AREA_NAMES, CITIES, quoteUsd } from '../core/config';
 import { Vacancy } from '../core/models';
-import { bsFmt, initials, salary, scoreTone, timeAgo } from './ui';
+import { bsFmt, fromSlug, initials, salary, scoreTone, slug, timeAgo } from './ui';
 
 describe('helpers de UI', () => {
   it('scoreTone: 70+ alto, 60-69 medio, <60 bajo (umbral del CTA a WhatsApp)', () => {
@@ -38,5 +38,22 @@ describe('helpers de UI', () => {
   it('quoteUsd: trimestral cobra 2 meses', () => {
     expect(quoteUsd(2.99, 1)).toBe(2.99);
     expect(quoteUsd(2.99, 3)).toBe(5.98);
+  });
+
+  it('slug: sin tildes ni espacios, y fromSlug lo revierte', () => {
+    expect(slug('Puerto La Cruz')).toBe('puerto-la-cruz');
+    expect(slug('Maturín')).toBe('maturin');
+    expect(slug('Logística y Transporte')).toBe('logistica-y-transporte');
+    expect(fromSlug(CITIES, 'maturin')).toBe('Maturín');
+    expect(fromSlug(CITIES, 'no-existe')).toBe('');
+  });
+
+  it('slug no repite valores en ciudades ni áreas', () => {
+    for (const list of [CITIES, AREA_NAMES]) expect(new Set(list.map(slug)).size).toBe(list.length);
+  });
+
+  it('ciudades y áreas solo usan letras que también conoce slug() de deploy/cpanel/seo.php', () => {
+    const odd = [...CITIES, ...AREA_NAMES].join('').toLowerCase().replace(/[a-z0-9 áéíóúüñ]/g, '');
+    expect(odd).toBe('');
   });
 });

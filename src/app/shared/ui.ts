@@ -35,6 +35,18 @@ export function salary(v: Vacancy): string {
   return `$${v.salaryMin}${v.salaryMax ? ' – $' + v.salaryMax : ''} / mes`;
 }
 
+/** Minúsculas y sin tildes, para comparar texto. */
+export const norm = (s: string) => s.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
+
+/** "Puerto La Cruz" → "puerto-la-cruz". Mismo algoritmo que slug() en deploy/cpanel/index.php. */
+export const slug = (s: string) => norm(s).replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+
+/** Busca en la lista el valor cuyo slug coincide; '' si no hay. */
+export const fromSlug = (list: readonly string[], s: string | null) => list.find((x) => slug(x) === s) ?? '';
+
+/** Link de WhatsApp con el texto listo. Sin teléfono, abre el selector de contacto. */
+export const waLink = (text: string, phone = '') => `https://wa.me/${phone}?text=${encodeURIComponent(text)}`;
+
 export function initials(name: string) {
   return name.split(/\s+/).slice(0, 2).map((w) => w[0]).join('').toUpperCase();
 }

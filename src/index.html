@@ -4,6 +4,8 @@
   <meta charset="utf-8">
   <title>Talento Local · Empleo en tu ciudad</title>
   <base href="/">
+  <!-- Links viejos con hash (/#/empleos/5) pasan a la ruta normal (/empleos/5). -->
+  <script>if (location.hash.startsWith('#/')) history.replaceState(null, '', document.baseURI + location.hash.slice(2));</script>
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="description" content="Empleos en tu ciudad y auditor ATS gratis para tu CV.">
   <meta name="theme-color" content="#0369a1">

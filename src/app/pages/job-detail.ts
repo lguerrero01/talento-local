@@ -1,10 +1,11 @@
 import { Component, ElementRef, computed, effect, inject, input, signal, viewChild } from '@angular/core';
 import { FormsModule } from '@angular/forms';
+import { Title } from '@angular/platform-browser';
 import { Router, RouterLink } from '@angular/router';
 import { CONFIG } from '../core/config';
 import { Store } from '../core/store';
 import { Icon } from '../shared/icon';
-import { Avatar, EmptyState, salary, scoreTone, timeAgo, smoothScroll } from '../shared/ui';
+import { Avatar, EmptyState, salary, scoreTone, timeAgo, smoothScroll, waLink } from '../shared/ui';
 
 @Component({
   selector: 'app-job-detail',
@@ -47,6 +48,7 @@ import { Avatar, EmptyState, salary, scoreTone, timeAgo, smoothScroll } from '..
               @if (v.featured) { <span class="chip chip-warn"><app-icon name="star" [size]="14" /> Destacada</span> }
             </div>
             <div class="salary"><span class="xs muted">Salario</span><b>{{ salary(v) }}</b></div>
+            <a [href]="shareLink()" target="_blank" rel="noopener" class="btn btn-ghost btn-sm share"><app-icon name="send" [size]="16" /> Compartir por WhatsApp</a>
             <section>
               <h2 class="h">Descripción</h2>
               <p class="desc">{{ v.description }}</p>
@@ -134,6 +136,7 @@ import { Avatar, EmptyState, salary, scoreTone, timeAgo, smoothScroll } from '..
     .banner { position: absolute; inset: 0 0 auto; height: 88px; background: linear-gradient(120deg, var(--tint), transparent 70%), radial-gradient(60% 100% at 100% 0, var(--cta-tint), transparent); }
     .head { position: relative; display: flex; gap: 16px; align-items: center; }
     .logo-sk { width: 64px; height: 64px; border-radius: 18px; flex-shrink: 0; }
+    .share { align-self: flex-start; }
     app-avatar.lg { box-shadow: 0 0 0 4px var(--surface), var(--shadow-md); }
     h1 { font-size: clamp(1.5rem, 3.4vw, 2.125rem); margin: 0 0 6px; overflow-wrap: anywhere; }
     .company { margin: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; color: var(--muted); font-weight: 600; }
@@ -170,6 +173,7 @@ import { Avatar, EmptyState, salary, scoreTone, timeAgo, smoothScroll } from '..
 export class JobDetail {
   store = inject(Store);
   private router = inject(Router);
+  private title = inject(Title);
   id = input.required<string>();
   threshold = CONFIG.atsThreshold;
   salary = salary;
@@ -180,6 +184,10 @@ export class JobDetail {
   sending = signal(false);
 
   job = computed(() => this.store.activeVacancies().find((v) => v.id === this.id()));
+  shareLink = computed(() => {
+    const v = this.job();
+    return v ? waLink(`${v.title} en ${v.city} (${salary(v)}). Postúlate aquí: ${new URL(`empleos/${v.id}`, document.baseURI)}`) : '';
+  });
   verified = computed(() => this.store.userById(this.job()?.companyId ?? '')?.company?.verified);
   existing = computed(() => this.store.myApplications().find((a) => a.vacancyId === this.id()));
   /** En móvil el formulario queda abajo: barra fija con el CTA para quien aún puede postularse. */
@@ -191,6 +199,10 @@ export class JobDetail {
   );
 
   constructor() {
+    effect(() => {
+      const v = this.job();
+      this.title.setTitle(v ? `${v.title} en ${v.city} · Talento Local` : 'Vacante · Talento Local');
+    });
     effect((onCleanup) => {
       const el = this.applyCard()?.nativeElement;
       if (!el) return;

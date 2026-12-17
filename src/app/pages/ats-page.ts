@@ -6,7 +6,7 @@ import { AREA_NAMES, CONFIG } from '../core/config';
 import { AtsResult } from '../core/models';
 import { Store } from '../core/store';
 import { Icon } from '../shared/icon';
-import { Score, TONE_CHIP, TONE_LABEL, scoreTone, smoothScroll } from '../shared/ui';
+import { Score, TONE_CHIP, TONE_LABEL, scoreTone, smoothScroll, waLink } from '../shared/ui';
 
 @Component({
   selector: 'app-ats-page',
@@ -227,7 +227,7 @@ export class AtsPage {
     const msg = score != null
       ? `Hola, vengo de la App de Empleos Talento Local, saqué ${score}/90 en mi evaluación ATS y quiero mejorar mi currículum.`
       : 'Hola, vengo de la App de Empleos Talento Local y quiero mejorar mi currículum.';
-    return `https://wa.me/${CONFIG.whatsapp}?text=${encodeURIComponent(msg)}`;
+    return waLink(msg, CONFIG.whatsapp);
   }
 
   onDrop(e: DragEvent) {

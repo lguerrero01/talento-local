@@ -1,10 +1,12 @@
 import type { AppStatus, Role } from './models';
+import places from './places.json';
+import supabase from './supabase.json';
 
 /** Datos de negocio editables. Cambiar aquí antes de salir a producción. */
 export const CONFIG = {
-  /** Proyecto Supabase. La publishable key es pública: la seguridad la dan las políticas RLS. */
-  supabaseUrl: 'https://heydzivcdjxxtpuavbzw.supabase.co',
-  supabaseKey: 'sb_publishable_OvDJ1AvV-rc6PRjH6ZybzQ_VL7ff3iD',
+  /** Proyecto Supabase (en JSON porque también lo lee deploy/cpanel/seo.php). La publishable key es pública: la seguridad la dan las políticas RLS. */
+  supabaseUrl: supabase.url,
+  supabaseKey: supabase.key,
   /** WhatsApp de Curriculum Digitales Ve, formato internacional sin "+". */
   whatsapp: '584120000000',
   /** Tasa BCV de referencia para la demo (Bs por USD). En producción viene de una API. */
@@ -19,24 +21,9 @@ export const CONFIG = {
   },
 };
 
-export const CITIES = [
-  'Caracas', 'Maracaibo', 'Valencia', 'Barquisimeto', 'Maracay', 'Ciudad Guayana',
-  'Barcelona', 'Puerto La Cruz', 'Maturín', 'Mérida', 'San Cristóbal', 'Cumaná',
-  'Barinas', 'Punto Fijo', 'Los Teques', 'Ciudad Bolívar', 'Porlamar',
-];
-
-export const AREAS: Record<string, string[]> = {
-  'Administración y Finanzas': ['contabilidad', 'conciliación', 'facturación', 'nómina', 'presupuesto', 'impuestos', 'iva', 'islr', 'excel', 'cuentas por pagar', 'cuentas por cobrar', 'estados financieros', 'auditoría', 'tesorería'],
-  'Ventas y Comercial': ['ventas', 'clientes', 'cartera', 'prospección', 'cierre', 'metas', 'negociación', 'crm', 'cotizaciones', 'b2b', 'b2c', 'comisiones', 'postventa', 'kpi'],
-  'Tecnología': ['javascript', 'typescript', 'angular', 'react', 'node', 'sql', 'python', 'git', 'api', 'scrum', 'cloud', 'docker', 'soporte técnico', 'redes', 'linux'],
-  'Atención al Cliente': ['atención al cliente', 'call center', 'reclamos', 'servicio', 'satisfacción', 'caja', 'punto de venta', 'crm', 'comunicación', 'resolución', 'whatsapp business', 'fidelización'],
-  'Salud': ['pacientes', 'enfermería', 'historia clínica', 'farmacia', 'primeros auxilios', 'bioseguridad', 'triaje', 'laboratorio', 'medicamentos', 'consulta', 'emergencia'],
-  'Educación': ['docencia', 'planificación', 'evaluación', 'estudiantes', 'aula', 'didáctica', 'currículo', 'tutoría', 'pedagogía', 'clases', 'proyectos educativos'],
-  'Logística y Transporte': ['inventario', 'almacén', 'despacho', 'distribución', 'rutas', 'flota', 'licencia', 'cadena de suministro', 'recepción', 'montacargas', 'kardex', 'compras'],
-  'Gastronomía y Turismo': ['cocina', 'mesonero', 'barista', 'higiene', 'manipulación de alimentos', 'recetas', 'reservas', 'hotel', 'recepción', 'turismo', 'servicio', 'bar'],
-  'Construcción y Mantenimiento': ['obra', 'mantenimiento', 'electricidad', 'plomería', 'soldadura', 'autocad', 'presupuestos', 'seguridad industrial', 'herramientas', 'planos', 'refrigeración'],
-  'Marketing y Diseño': ['marketing', 'redes sociales', 'contenido', 'instagram', 'meta ads', 'seo', 'diseño gráfico', 'canva', 'photoshop', 'illustrator', 'branding', 'métricas', 'campañas'],
-};
+/** Ciudades y áreas (con sus palabras clave ATS). En JSON porque también las lee deploy/cpanel/index.php. */
+export const CITIES: string[] = places.cities;
+export const AREAS: Record<string, string[]> = places.areas;
 
 export const AREA_NAMES = Object.keys(AREAS);
 

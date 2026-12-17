@@ -15,8 +15,10 @@ const role = (...roles: Role[]): CanActivateFn => async () => {
 
 export const routes: Routes = [
   { path: '', loadComponent: () => import('./pages/home').then((m) => m.Home), title: 'Talento Local · Empleo en tu ciudad' },
-  { path: 'empleos', loadComponent: () => import('./pages/jobs').then((m) => m.Jobs), title: 'Empleos · Talento Local' },
-  { path: 'empleos/:id', loadComponent: () => import('./pages/job-detail').then((m) => m.JobDetail), title: 'Vacante · Talento Local' },
+  { path: 'empleos', loadComponent: () => import('./pages/jobs').then((m) => m.Jobs) },
+  { path: 'trabajo/:city', loadComponent: () => import('./pages/jobs').then((m) => m.Jobs) },
+  { path: 'trabajo/:city/:area', loadComponent: () => import('./pages/jobs').then((m) => m.Jobs) },
+  { path: 'empleos/:id', loadComponent: () => import('./pages/job-detail').then((m) => m.JobDetail) },
   { path: 'ats', loadComponent: () => import('./pages/ats-page').then((m) => m.AtsPage), title: 'Auditor ATS · Talento Local' },
   { path: 'planes', loadComponent: () => import('./pages/plans').then((m) => m.Plans), title: 'Planes · Talento Local' },
   { path: 'entrar', loadComponent: () => import('./pages/auth').then((m) => m.Auth), data: { mode: 'login' }, title: 'Entrar · Talento Local' },

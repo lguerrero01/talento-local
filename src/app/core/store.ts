@@ -7,7 +7,17 @@ import {
 } from './models';
 
 const GUEST_SCANS_KEY = 'tl-guest-scans';
+/** Último resultado ATS de un visitante: pasa a su perfil cuando crea la cuenta o entra. */
+const GUEST_ATS_KEY = 'tl-guest-ats';
 const EMPTY: Db = { users: [], vacancies: [], applications: [], messages: [], notifications: [], payments: [] };
+
+function readGuestAts(): AtsResult | undefined {
+  try {
+    return JSON.parse(localStorage.getItem(GUEST_ATS_KEY) ?? 'null') ?? undefined;
+  } catch {
+    return undefined;
+  }
+}
 
 function guestScans(): number {
   try {
@@ -101,6 +111,9 @@ export class Store {
   private refreshTimer?: ReturnType<typeof setTimeout>;
   private pending?: Promise<void>;
   private channel?: RealtimeChannel;
+  /** CV que subió el visitante: no entra en localStorage, solo sobrevive en esta pestaña. */
+  private guestFile?: File;
+  private readonly guestAts = signal(readGuestAts());
 
   private readonly usersById = computed(() => new Map(this.db().users.map((u) => [u.id, u])));
   private readonly vacanciesById = computed(() => new Map(this.db().vacancies.map((v) => [v.id, v])));
@@ -130,7 +143,8 @@ export class Store {
     this.sessionId.set(id);
     this.listen(id);
     this.loading.set(true);
-    const pending = (this.pending = this.refresh().finally(() => {
+    // Al empezar cualquier sesión (contraseña, confirmación por correo, OAuth) se reclama el escaneo de visitante.
+    const pending = (this.pending = this.refresh().then(() => (id ? this.claimGuestAts() : undefined)).finally(() => {
       if (this.pending === pending) this.loading.set(false);
     }));
     return pending;
@@ -379,9 +393,12 @@ export class Store {
   async saveAts(result: AtsResult, file?: File) {
     const u = this.user();
     if (!u) {
+      this.guestFile = file;
       try {
         localStorage.setItem(GUEST_SCANS_KEY, String(guestScans() + 1));
+        localStorage.setItem(GUEST_ATS_KEY, JSON.stringify(result));
       } catch {}
+      this.guestAts.set(result);
       return;
     }
     if (file) {
@@ -390,6 +407,22 @@ export class Store {
       if (!error) result = { ...result, cvPath: path };
     }
     await this.act(this.sb.from('profiles').update({ ats: result, ats_scans: u.atsScans + 1 }).eq('id', u.id));
+  }
+
+  /** El resultado del usuario o, sin sesión, el del visitante en este navegador. */
+  readonly lastAts = computed(() => (this.sessionId() ? this.user()?.ats : this.guestAts()));
+
+  /** El candidato nuevo no pierde el escaneo que hizo como visitante (ni el CV, si sigue en esta pestaña). */
+  private async claimGuestAts() {
+    const r = this.guestAts();
+    if (!r) return;
+    const file = this.guestFile;
+    // Se limpia antes de guardar: setSession puede repetirse y el escaneo se reclama una sola vez.
+    this.guestAts.set(undefined);
+    this.guestFile = undefined;
+    localStorage.removeItem(GUEST_ATS_KEY);
+    const u = this.user();
+    if (u?.role === 'candidato' && !u.ats) await this.saveAts(r, file);
   }
 
   async openCv(path: string) {

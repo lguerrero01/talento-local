@@ -1,4 +1,4 @@
-import { Component, effect, inject, signal } from '@angular/core';
+import { Component, computed, effect, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { AtsService, SAMPLE_CV } from '../core/ats';
@@ -6,7 +6,11 @@ import { AREA_NAMES, CONFIG } from '../core/config';
 import { AtsResult } from '../core/models';
 import { Store } from '../core/store';
 import { Icon } from '../shared/icon';
+import { scoreCard } from '../shared/share-card';
 import { Score, TONE_CHIP, TONE_LABEL, scoreTone, smoothScroll, waLink } from '../shared/ui';
+
+/** Criterios que ve un visitante sin cuenta. */
+const GUEST_CRITERIA = 2;
 
 @Component({
   selector: 'app-ats-page',
@@ -59,7 +63,7 @@ import { Score, TONE_CHIP, TONE_LABEL, scoreTone, smoothScroll, waLink } from '.
                 </div>
               </div>
             </div>
-            @if (store.user()?.ats?.criteria?.length) { <button class="btn btn-outline" (click)="result.set(store.user()!.ats!)"><app-icon name="eye" [size]="18" /> Ver mi último resultado</button> }
+            @if (store.lastAts(); as last) { <button class="btn btn-outline" (click)="result.set(last)"><app-icon name="eye" [size]="18" /> Ver mi último resultado</button> }
           }
         </div>
 
@@ -76,6 +80,7 @@ import { Score, TONE_CHIP, TONE_LABEL, scoreTone, smoothScroll, waLink } from '.
             <span [class]="toneChip[tone(r.total)]">{{ toneLabel[tone(r.total)] }}</span>
             <h2>{{ r.total }} de {{ r.max }} puntos</h2>
             <p class="muted small mb-0"><app-icon name="file" [size]="14" /> {{ r.fileName }} · {{ r.pages }} pág. · {{ r.words }} palabras · {{ r.area }}</p>
+            <button class="btn btn-outline btn-sm share" (click)="share(r)" [disabled]="sharing()"><app-icon name="send" [size]="16" /> Compartir mi puntaje</button>
           </div>
         </div>
 
@@ -94,7 +99,7 @@ import { Score, TONE_CHIP, TONE_LABEL, scoreTone, smoothScroll, waLink } from '.
 
         <h2 class="sec-t">Desglose por criterio</h2>
         <div class="criteria">
-          @for (c of r.criteria; track c.key; let i = $index) {
+          @for (c of shown(); track c.key; let i = $index) {
             <div class="card crit rise" [style.--i]="i + 2">
               <div class="row between nowrap">
                 <h3 class="mb-0">{{ c.label }}</h3>
@@ -112,6 +117,16 @@ import { Score, TONE_CHIP, TONE_LABEL, scoreTone, smoothScroll, waLink } from '.
             </div>
           }
         </div>
+        @if (!store.user()) {
+          <div class="card gate rise">
+            <span class="lk" aria-hidden="true"><app-icon name="lock" [size]="24" /></span>
+            <div>
+              <h3>Te mostramos tus {{ shown().length }} criterios más flojos. Faltan {{ r.criteria.length - shown().length }}.</h3>
+              <p class="small muted mb-0">Crea tu cuenta gratis para ver los {{ r.criteria.length }} criterios y guardar tu puntaje: las empresas lo ven cuando te postulas.</p>
+            </div>
+            <a routerLink="/registro" class="btn btn-primary">Ver los {{ r.criteria.length }} criterios gratis <app-icon name="arrowRight" [size]="18" /></a>
+          </div>
+        }
 
         @if (!store.isPro()) {
           <div class="pro-cta reveal">
@@ -127,9 +142,6 @@ import { Score, TONE_CHIP, TONE_LABEL, scoreTone, smoothScroll, waLink } from '.
           @if (store.canScan()) { <button class="btn btn-outline" (click)="result.set(null)"><app-icon name="refresh" [size]="18" /> Evaluar otro CV</button> }
           <a routerLink="/empleos" class="btn btn-primary">Buscar empleos <app-icon name="arrowRight" [size]="18" /></a>
         </div>
-        @if (!store.user()) {
-          <p class="small muted center">¿Quieres guardar tu puntaje y que las empresas lo vean? <a routerLink="/registro">Crea tu cuenta gratis</a>.</p>
-        }
       }
     </div>
   `,
@@ -198,6 +210,11 @@ import { Score, TONE_CHIP, TONE_LABEL, scoreTone, smoothScroll, waLink } from '.
     .pro-cta h3 { color: #fff; margin-bottom: 4px; }
     .pro-cta .btn-light { --btn-ink: #5b21b6; }
     .actions { margin: 28px 0; justify-content: center; }
+    .share { margin-top: 10px; }
+    .gate { margin-top: 12px; display: flex; flex-direction: column; gap: 14px; border-style: dashed; }
+    .gate h3 { font-size: 1.0625rem; margin-bottom: 4px; }
+    .gate .lk { color: var(--primary); }
+    @media (min-width: 768px) { .gate { flex-direction: row; align-items: center; } .gate .btn { flex: none; } }
   `,
 })
 export class AtsPage {
@@ -214,6 +231,7 @@ export class AtsPage {
   toneChip = TONE_CHIP;
   toneLabel = TONE_LABEL;
   proPrice = this.store.proPrice;
+  sharing = signal(false);
 
   constructor() {
     // El resultado reemplaza al formulario: se sube para que se vea el puntaje animándose.
@@ -228,6 +246,31 @@ export class AtsPage {
       ? `Hola, vengo de la App de Empleos Talento Local, saqué ${score}/90 en mi evaluación ATS y quiero mejorar mi currículum.`
       : 'Hola, vengo de la App de Empleos Talento Local y quiero mejorar mi currículum.';
     return waLink(msg, CONFIG.whatsapp);
+  }
+
+  /** Sin cuenta se ven solo los criterios más flojos: el resto es el gancho para registrarse. */
+  shown = computed(() => {
+    const all = this.result()?.criteria ?? [];
+    return this.store.user() ? all : [...all].sort((a, b) => a.score / a.max - b.score / b.max).slice(0, GUEST_CRITERIA);
+  });
+
+  /** Comparte la imagen del puntaje (estados de WhatsApp, historias). Sin soporte, la descarga. */
+  async share(r: AtsResult) {
+    this.sharing.set(true);
+    try {
+      const file = new File([await scoreCard(r, location.host)], 'mi-puntaje-ats.jpg', { type: 'image/jpeg' });
+      const text = `Saqué ${r.total}/${r.max} en el auditor ATS de Talento Local. ¿Y tú? ${new URL('ats', document.baseURI)}`;
+      if (navigator.canShare?.({ files: [file] })) {
+        await navigator.share({ files: [file], text }).catch(() => {});
+      } else {
+        const a = Object.assign(document.createElement('a'), { href: URL.createObjectURL(file), download: file.name });
+        a.click();
+        setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+        this.store.notify('Imagen descargada. Súbela a tu estado de WhatsApp.');
+      }
+    } finally {
+      this.sharing.set(false);
+    }
   }
 
   onDrop(e: DragEvent) {

@@ -507,6 +507,33 @@ create policy cv_documents_admin on public.cv_documents for all to authenticated
   using ((select is_admin())) with check ((select is_admin()));
 grant select, insert, update, delete on public.cv_documents to authenticated;
 
+-- CVs en PDF subidos al editor (p. ej. el archivo histórico de Drive). El PDF y su miniatura
+-- viven en el bucket privado cv-files como <id>.pdf y <id>.jpg; document_id apunta a la versión editable.
+create table if not exists public.cv_files (
+  id uuid primary key default gen_random_uuid(),
+  name text not null,
+  size integer not null default 0,
+  pages integer not null default 1,
+  document_id uuid references public.cv_documents on delete set null,
+  created_by uuid references public.profiles on delete set null default auth.uid(),
+  created_at timestamptz not null default now()
+);
+create index if not exists cv_files_name on public.cv_files (name);
+
+alter table public.cv_files enable row level security;
+drop policy if exists cv_files_admin on public.cv_files;
+create policy cv_files_admin on public.cv_files for all to authenticated
+  using ((select is_admin())) with check ((select is_admin()));
+grant select, insert, update, delete on public.cv_files to authenticated;
+
+insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
+values ('cv-files', 'cv-files', false, 15728640, array['application/pdf', 'image/jpeg'])
+on conflict (id) do nothing;
+drop policy if exists cv_files_admin on storage.objects;
+create policy cv_files_admin on storage.objects for all to authenticated
+  using (bucket_id = 'cv-files' and (select is_admin()))
+  with check (bucket_id = 'cv-files' and (select is_admin()));
+
 -- ============ Realtime ============
 do $$
 declare t text;

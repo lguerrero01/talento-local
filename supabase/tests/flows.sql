@@ -128,16 +128,24 @@ set role authenticated;
 insert into cv_documents (data, created_by) values ('{"personal":{"nombre":"Cliente Test","cargo":"Contadora"}}', '11111111-1111-4111-8111-111111111111'); -- el trigger debe ignorar este autor
 update cv_documents set data = jsonb_set(data, '{personal,nombre}', '"Cliente Test 2"') where client_name = 'Cliente Test';
 insert into r(step, result) select '24c admin guarda y edita CV (debe Cliente Test 2/Contadora/autor=admin)', client_name || '/' || client_role || '/' || (created_by = auth.uid() and updated_by = auth.uid())::text from cv_documents where client_name like 'Cliente Test%';
+insert into cv_files (name, size) values ('PDF Test', 1024);
+insert into r(step, result) select '24h admin sube PDF (debe 1/autor=admin)', count(*)::text || '/' || bool_and(created_by = auth.uid())::text from cv_files where name = 'PDF Test';
 reset role;
 select set_config('request.jwt.claims', '{"sub":"11111111-1111-4111-8111-111111111111","role":"authenticated"}', false);
 set role authenticated;
 insert into r(step, result) select '24d candidato ve CVs del editor (debe 0)', count(*)::text from cv_documents;
+insert into r(step, result) select '24f candidato ve PDFs del editor (debe 0)', count(*)::text from cv_files;
+do $$ begin
+  insert into cv_files (name) values ('Intruso');
+  insert into r(step, result) values ('24g candidato sube PDF al editor (debe fallar)', 'NO FALLÓ');
+exception when others then insert into r(step, result) values ('24g candidato sube PDF al editor (debe fallar)', 'OK: ' || sqlerrm); end $$;
 do $$ begin
   insert into cv_documents (data) values ('{}');
   insert into r(step, result) values ('24e candidato guarda CV (debe fallar)', 'NO FALLÓ');
 exception when others then insert into r(step, result) values ('24e candidato guarda CV (debe fallar)', 'OK: ' || sqlerrm); end $$;
 reset role;
 delete from cv_documents where client_name like 'Cliente Test%';
+delete from cv_files where name = 'PDF Test';
 
 -- ===== Anónimo =====
 select set_config('request.jwt.claims', '{"role":"anon"}', false);

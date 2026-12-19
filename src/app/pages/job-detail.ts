@@ -5,7 +5,7 @@ import { Router, RouterLink } from '@angular/router';
 import { CONFIG } from '../core/config';
 import { Store } from '../core/store';
 import { Icon } from '../shared/icon';
-import { Avatar, EmptyState, salary, scoreTone, timeAgo, smoothScroll, waLink } from '../shared/ui';
+import { Avatar, EmptyState, placeLabel, salary, scoreTone, timeAgo, smoothScroll, waLink } from '../shared/ui';
 
 @Component({
   selector: 'app-job-detail',
@@ -33,7 +33,7 @@ import { Avatar, EmptyState, salary, scoreTone, timeAgo, smoothScroll, waLink } 
           <article class="card main fade">
             <div class="banner" aria-hidden="true"></div>
             <div class="head">
-              <app-avatar class="lg" [name]="v.companyName" style="view-transition-name: logo" />
+              <app-avatar class="lg" [name]="v.companyName" [src]="v.companyAvatar" style="view-transition-name: logo" />
               <div class="grow">
                 <h1>{{ v.title }}</h1>
                 <p class="company">{{ v.companyName }}
@@ -42,7 +42,7 @@ import { Avatar, EmptyState, salary, scoreTone, timeAgo, smoothScroll, waLink } 
               </div>
             </div>
             <div class="meta">
-              <span class="chip chip-gray"><app-icon name="pin" [size]="14" /> {{ v.city }}</span>
+              <span class="chip chip-gray"><app-icon name="pin" [size]="14" /> {{ place(v) }}{{ v.region && v.region !== v.city ? ' · ' + v.region : '' }}</span>
               <span class="chip chip-gray"><app-icon name="briefcase" [size]="14" /> {{ v.modality }}</span>
               <span class="chip chip-gray"><app-icon name="clock" [size]="14" /> Publicada {{ timeAgo(v.createdAt) }}</span>
               @if (v.featured) { <span class="chip chip-warn"><app-icon name="star" [size]="14" /> Destacada</span> }
@@ -64,7 +64,7 @@ import { Avatar, EmptyState, salary, scoreTone, timeAgo, smoothScroll, waLink } 
           @if (showMobileCta()) {
             <div class="mbar">
               <div class="mbar-in">
-                <span class="mb-t"><b>{{ salary(v) }}</b><span class="xs muted">{{ v.city }} · {{ v.modality }}</span></span>
+                <span class="mb-t"><b>{{ salary(v) }}</b><span class="xs muted">{{ place(v) }} · {{ v.modality }}</span></span>
                 <button class="btn btn-cta" (click)="toApply()"><app-icon name="send" [size]="18" /> Postularme</button>
               </div>
             </div>
@@ -176,6 +176,7 @@ export class JobDetail {
   private title = inject(Title);
   id = input.required<string>();
   threshold = CONFIG.atsThreshold;
+  place = placeLabel;
   salary = salary;
   timeAgo = timeAgo;
   tone = scoreTone;
@@ -186,7 +187,7 @@ export class JobDetail {
   job = computed(() => this.store.activeVacancies().find((v) => v.id === this.id()));
   shareLink = computed(() => {
     const v = this.job();
-    return v ? waLink(`${v.title} en ${v.city} (${salary(v)}). Postúlate aquí: ${new URL(`empleos/${v.id}`, document.baseURI)}`) : '';
+    return v ? waLink(`${v.title} en ${placeLabel(v)} (${salary(v)}). Postúlate aquí: ${new URL(`empleos/${v.id}`, document.baseURI)}`) : '';
   });
   verified = computed(() => this.store.userById(this.job()?.companyId ?? '')?.company?.verified);
   existing = computed(() => this.store.myApplications().find((a) => a.vacancyId === this.id()));
@@ -201,7 +202,7 @@ export class JobDetail {
   constructor() {
     effect(() => {
       const v = this.job();
-      this.title.setTitle(v ? `${v.title} en ${v.city} · Talento Local` : 'Vacante · Talento Local');
+      this.title.setTitle(v ? `${v.title} en ${placeLabel(v)} · Talento Local` : 'Vacante · Talento Local');
     });
     effect((onCleanup) => {
       const el = this.applyCard()?.nativeElement;

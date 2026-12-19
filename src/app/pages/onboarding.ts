@@ -1,13 +1,14 @@
 import { Component, inject, signal } from '@angular/core';
 import { FormsModule, NgForm } from '@angular/forms';
 import { Router } from '@angular/router';
-import { AREA_NAMES, CITIES, MODALITIES } from '../core/config';
+import { AREA_NAMES, MODALITIES } from '../core/config';
 import { Store } from '../core/store';
 import { Icon } from '../shared/icon';
+import { PlaceFields } from '../shared/place-fields';
 
 @Component({
   selector: 'app-onboarding',
-  imports: [FormsModule, Icon],
+  imports: [FormsModule, Icon, PlaceFields],
   template: `
     <div class="container form-wrap">
       <div class="card box rise">
@@ -24,19 +25,12 @@ import { Icon } from '../shared/icon';
         <p class="muted mb-0">Con estos datos te avisamos apenas una empresa publique una vacante en tu zona que encaje contigo.</p>
 
         <form class="stack" #f="ngForm" (ngSubmit)="save(f)">
-          <div class="grid-2">
-            <div class="field">
-              <label for="city">Ciudad / municipio</label>
-              <select id="city" class="select" name="city" [ngModel]="p?.city" required>
-                @for (c of cities; track c) { <option [value]="c">{{ c }}</option> }
-              </select>
-            </div>
-            <div class="field">
-              <label for="area">Área profesional</label>
-              <select id="area" class="select" name="area" [ngModel]="p?.area" required>
-                @for (a of areas; track a) { <option [value]="a">{{ a }}</option> }
-              </select>
-            </div>
+          <app-place-fields [value]="p" />
+          <div class="field">
+            <label for="area">Área profesional</label>
+            <select id="area" class="select" name="area" [ngModel]="p?.area" required>
+              @for (a of areas; track a) { <option [value]="a">{{ a }}</option> }
+            </select>
           </div>
           <div class="field">
             <label for="headline">Cargo que buscas</label>
@@ -62,7 +56,7 @@ import { Icon } from '../shared/icon';
               }
             </div>
           </fieldset>
-          @if (invalid) { <p class="error mb-0" role="alert">Elige tu ciudad y tu área.</p> }
+          @if (invalid) { <p class="error mb-0" role="alert">Elige tu país, estado, ciudad y área.</p> }
           <button class="btn btn-cta btn-block btn-lg" type="submit" [class.loading]="saving()" [disabled]="saving()"><app-icon name="bell" [size]="18" /> {{ editing ? 'Guardar cambios' : 'Activar mis alertas' }}</button>
         </form>
       </div>
@@ -85,10 +79,9 @@ import { Icon } from '../shared/icon';
 export class Onboarding {
   private store = inject(Store);
   private router = inject(Router);
-  cities = CITIES;
   areas = AREA_NAMES;
   modalities = MODALITIES;
-  p =this.store.user()?.profile;
+  p = this.store.user()?.profile;
   editing = !!this.p;
   invalid = false;
   saving = signal(false);
@@ -97,7 +90,7 @@ export class Onboarding {
     this.invalid = !!f.invalid;
     if (f.invalid) return;
     this.saving.set(true);
-    const err = await this.store.saveProfile({ ...f.value, years: Number(f.value.years) });
+    const err = await this.store.saveProfile({ ...f.value, city: f.value.city.trim(), years: Number(f.value.years) });
     this.saving.set(false);
     if (err) return this.store.notify(err, 'error');
     this.store.notify(this.editing ? 'Perfil actualizado.' : '¡Listo! Te avisaremos de vacantes en tu zona.');

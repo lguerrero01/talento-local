@@ -1,16 +1,17 @@
 import { Component, computed, inject, input, signal } from '@angular/core';
 import { FormsModule, NgForm } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
-import { CANDIDATE_PLANS, COMPANY_PLANS, CONFIG, PlanKey, quoteUsd } from '../core/config';
+import { CANDIDATE_PLANS, COMPANY_PLANS, PlanKey, quoteUsd } from '../core/config';
 import { Store } from '../core/store';
 import { Icon } from '../shared/icon';
-import { EmptyState, bsFmt } from '../shared/ui';
+import { EmptyState, bsFmt, waLink } from '../shared/ui';
 
 @Component({
   selector: 'app-payment',
   imports: [FormsModule, RouterLink, Icon, EmptyState],
   template: `
     <div class="container wrap">
+      @let st = store.settings();
       @if (info(); as p) {
         <a routerLink="/planes" class="back"><app-icon name="chevronLeft" [size]="18" /> Planes</a>
         <div class="layout">
@@ -33,17 +34,17 @@ import { EmptyState, bsFmt } from '../shared/ui';
               <h2 class="step-t"><span class="n">1</span> Transfiere a estos datos</h2>
               <div class="bank">
                 <dl class="data">
-                  <dt>Banco</dt><dd>{{ cfg.banco }}</dd>
-                  <dt>RIF</dt><dd class="cp">{{ cfg.rif }} <button type="button" class="copy" (click)="copy(cfg.rif, 'RIF')" aria-label="Copiar RIF"><app-icon name="copy" [size]="16" /></button></dd>
-                  <dt>Teléfono</dt><dd class="cp">{{ cfg.telefono }} <button type="button" class="copy" (click)="copy(digits(cfg.telefono), 'Teléfono')" aria-label="Copiar teléfono"><app-icon name="copy" [size]="16" /></button></dd>
-                  <dt>Titular</dt><dd>{{ cfg.titular }}</dd>
+                  <dt>Banco</dt><dd>{{ st.pagoMovil.banco }}</dd>
+                  <dt>RIF</dt><dd class="cp">{{ st.pagoMovil.rif }} <button type="button" class="copy" (click)="copy(st.pagoMovil.rif, 'RIF')" aria-label="Copiar RIF"><app-icon name="copy" [size]="16" /></button></dd>
+                  <dt>Teléfono</dt><dd class="cp">{{ st.pagoMovil.telefono }} <button type="button" class="copy" (click)="copy(digits(st.pagoMovil.telefono), 'Teléfono')" aria-label="Copiar teléfono"><app-icon name="copy" [size]="16" /></button></dd>
+                  <dt>Titular</dt><dd>{{ st.pagoMovil.titular }}</dd>
                 </dl>
                 <div class="amount-box">
                   <span class="xs">Monto exacto</span>
                   <b class="amount">{{ bsFmt(bs()) }}</b>
                   <button type="button" class="btn btn-outline btn-sm" (click)="copy(plainBs(), 'Monto')"><app-icon name="copy" [size]="16" /> Copiar monto</button>
                 </div>
-                <p class="xs muted mb-0">Tasa BCV del día: {{ tasa }} Bs/USD · equivale a \${{ usd().toFixed(2) }}</p>
+                <p class="xs muted mb-0">Tasa BCV del día: {{ st.tasaBcv }} Bs/USD · equivale a \${{ usd().toFixed(2) }}</p>
               </div>
             </section>
 
@@ -63,12 +64,18 @@ import { EmptyState, bsFmt } from '../shared/ui';
               <button class="btn btn-cta btn-block btn-lg" type="submit" [class.loading]="busy()" [disabled]="busy()"><app-icon name="checkCircle" [size]="18" /> Ya pagué, activar mi plan</button>
               <p class="xs muted center mb-0">Verificamos la referencia y activamos tu plan, normalmente en minutos.</p>
             </form>
+
+            <div class="wa-alt">
+              <span class="or">o</span>
+              <a class="btn btn-outline btn-block btn-lg wa" [href]="waPay()" target="_blank" rel="noopener"><app-icon name="send" [size]="18" /> Reportar el pago por WhatsApp</a>
+              <p class="xs muted center mb-0">Abre un chat con el pedido listo: solo adjunta la captura del Pago Móvil.</p>
+            </div>
           </div>
 
           <aside class="card summary rise" style="--i:1">
             <p class="eyebrow mb-0">Resumen</p>
             <h3>{{ p.name }}</h3>
-            <div class="line"><span class="muted">Periodo</span><b>{{ months() === 3 ? '3 meses' : '1 mes' }}</b></div>
+            <div class="line"><span class="muted">Periodo</span><b>{{ period() }}</b></div>
             <div class="line"><span class="muted">Total USD</span><b>\${{ usd().toFixed(2) }}</b></div>
             <hr class="divider" />
             <div class="line total"><span>Total Bs.</span><b>{{ bsFmt(bs()) }}</b></div>
@@ -114,14 +121,18 @@ import { EmptyState, bsFmt } from '../shared/ui';
     .total b { font-size: 1.25rem; }
     .note { display: flex; gap: 6px; align-items: flex-start; margin-top: 4px; }
     .note app-icon { margin-top: 2px; color: var(--cta-ink); }
+    .wa-alt { display: flex; flex-direction: column; gap: 10px; }
+    .or { display: flex; align-items: center; gap: 12px; color: var(--subtle); font-size: .875rem; font-weight: 700; text-transform: uppercase; }
+    .or::before, .or::after { content: ''; flex: 1; height: 1px; background: var(--border); }
+    .wa { border-color: #25d366; color: #128c7e; }
+    .wa:hover { background: rgb(37 211 102 / .1); }
+    @media (prefers-color-scheme: dark) { .wa { color: #4ade80; } }
   `,
 })
 export class Payment {
   store = inject(Store);
   private router = inject(Router);
   plan = input.required<string>();
-  cfg = CONFIG.pagoMovil;
-  tasa = CONFIG.tasaBcv;
   months = signal(1);
   error = signal('');
   busy = signal(false);
@@ -140,6 +151,19 @@ export class Payment {
   /** Monto para pegar en la app del banco: sin separador de miles, coma decimal. */
   plainBs = computed(() => this.bs().toFixed(2).replace('.', ','));
   digits = (s: string) => s.replace(/\D/g, '');
+
+  period = computed(() => (this.months() === 3 ? '3 meses' : '1 mes'));
+
+  /** Pedido armado para el WhatsApp del admin: plan, periodo, monto y cuenta. */
+  waPay = computed(() => {
+    const lines = [
+      `Hola, quiero activar el plan ${this.info()?.name} (${this.period()}) en Talento Local.`,
+      `Pagué ${bsFmt(this.bs())} por Pago Móvil ($${this.usd().toFixed(2)}).`,
+      `Mi cuenta: ${this.store.user()?.email ?? ''}`,
+      'Te envío la captura del pago.',
+    ];
+    return waLink(lines.join('\n'), this.store.settings().whatsapp);
+  });
 
   async copy(text: string, what: string) {
     try {

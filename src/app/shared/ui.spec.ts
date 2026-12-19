@@ -1,6 +1,6 @@
-import { AREA_NAMES, CITIES, quoteUsd } from '../core/config';
+import { AREA_NAMES, CITIES, CITY_REGION, COUNTRIES, REGIONS, quoteUsd } from '../core/config';
 import { Vacancy } from '../core/models';
-import { bsFmt, fromSlug, initials, salary, scoreTone, slug, timeAgo } from './ui';
+import { bsFmt, fromSlug, initials, placeLabel, salary, scoreTone, slug, timeAgo } from './ui';
 
 describe('helpers de UI', () => {
   it('scoreTone: 70+ alto, 60-69 medio, <60 bajo (umbral del CTA a WhatsApp)', () => {
@@ -55,5 +55,17 @@ describe('helpers de UI', () => {
   it('ciudades y áreas solo usan letras que también conoce slug() de deploy/cpanel/seo.php', () => {
     const odd = [...CITIES, ...AREA_NAMES].join('').toLowerCase().replace(/[a-z0-9 áéíóúüñ]/g, '');
     expect(odd).toBe('');
+  });
+
+  it('placeLabel: el país solo se muestra fuera de Venezuela', () => {
+    expect(placeLabel({ city: 'Valencia', country: 'Venezuela' })).toBe('Valencia');
+    expect(placeLabel({ city: 'Valencia' })).toBe('Valencia');
+    expect(placeLabel({ city: 'Bogotá', country: 'Colombia' })).toBe('Bogotá, Colombia');
+  });
+
+  it('países: cada uno con estados sin repetir, y cada ciudad venezolana con su estado', () => {
+    expect(COUNTRIES.length).toBe(20);
+    for (const c of COUNTRIES) expect(new Set(REGIONS[c]).size).withContext(c).toBe(REGIONS[c].length);
+    for (const city of CITIES) expect(REGIONS['Venezuela']).withContext(city).toContain(CITY_REGION[city]);
   });
 });

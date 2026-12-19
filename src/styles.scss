@@ -298,6 +298,13 @@ dl.data dd { margin: 0; font-weight: 600; min-width: 0; overflow-wrap: anywhere;
 .avatar.round { border-radius: 50%; }
 .avatar.lg { --s: 64px; border-radius: 18px; font-size: 1.25rem; }
 .avatar.sm { --s: 36px; border-radius: 10px; font-size: .8125rem; }
+/* Tarjeta de llamada a la acción: ícono, texto y botón (avisos push, crear CV). */
+.cta-card { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 16px; margin-top: 12px; }
+.cta-card > div { flex: 1; min-width: 200px; }
+.cta-ic { width: 40px; height: 40px; border-radius: 12px; display: grid; place-items: center; flex-shrink: 0; background: var(--tint); color: var(--link); }
+.avatar.has-img { background: #fff; overflow: hidden; box-shadow: inset 0 0 0 1px var(--border); }
+.avatar img { width: 100%; height: 100%; object-fit: contain; border-radius: inherit; }
+.avatar.round img { object-fit: cover; }
 
 /* Control segmentado con indicador deslizante */
 .seg {

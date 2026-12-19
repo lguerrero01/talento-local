@@ -6,8 +6,14 @@ export type CompanyPlan = keyof typeof COMPANY_PLANS;
 export type Modality = (typeof MODALITIES)[number];
 export type AppStatus = (typeof STATUS_ORDER)[number];
 
-export interface CandidateProfile {
+/** Ubicación: país, estado / provincia y ciudad (texto libre fuera de la lista venezolana). */
+export interface Place {
+  country?: string;
+  region?: string;
   city: string;
+}
+
+export interface CandidateProfile extends Place {
   area: string;
   years: number;
   modality: Modality;
@@ -15,10 +21,9 @@ export interface CandidateProfile {
   headline?: string;
 }
 
-export interface CompanyInfo {
+export interface CompanyInfo extends Place {
   name: string;
   rif: string;
-  city: string;
   verified: boolean;
 }
 
@@ -30,6 +35,8 @@ export interface User {
   role: Role;
   plan: CandidatePlan | CompanyPlan;
   planUntil?: string;
+  /** Foto del candidato o logo de la empresa (bucket público "avatars"). */
+  avatarUrl?: string;
   createdAt: string;
   profile?: CandidateProfile;
   company?: CompanyInfo;
@@ -41,7 +48,11 @@ export interface Vacancy {
   id: string;
   companyId: string;
   companyName: string;
+  /** Logo de la empresa (se completa al cargar, desde public_companies). */
+  companyAvatar?: string;
   title: string;
+  country: string;
+  region?: string;
   city: string;
   area: string;
   modality: Modality;

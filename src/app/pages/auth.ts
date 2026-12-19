@@ -1,19 +1,20 @@
-import { Component, computed, inject, signal } from '@angular/core';
+import { Component, computed, inject, signal, viewChild } from '@angular/core';
 import { FormsModule, NgForm } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
-import { CITIES } from '../core/config';
 import { Role } from '../core/models';
 import { Store } from '../core/store';
+import { Captcha } from '../shared/captcha';
 import { Icon } from '../shared/icon';
+import { PlaceFields } from '../shared/place-fields';
 
 @Component({
   selector: 'app-auth',
-  imports: [FormsModule, RouterLink, Icon],
+  imports: [FormsModule, RouterLink, Icon, Captcha, PlaceFields],
   template: `
     <div class="container form-wrap">
       <div class="shell rise">
         <aside class="brand-panel">
-          <span class="logo" aria-hidden="true"><app-icon name="pin" [size]="22" /></span>
+          <img class="logo" src="logo-white.png" alt="Empleate Digital" width="656" height="116" />
           @if (mode() === 'register' && role() === 'empresa') {
             <h2>Contrata talento de tu zona</h2>
             <ul>
@@ -54,10 +55,56 @@ import { Icon } from '../shared/icon';
                   </button>
                 </div>
               </div>
+              <a routerLink="/recuperar" class="small forgot">¿Olvidaste tu contraseña?</a>
+              <app-captcha (token)="captcha.set($event)" />
               @if (error()) { <p class="err-box" role="alert"><app-icon name="alert" [size]="16" /> {{ error() }}</p> }
               <button class="btn btn-primary btn-block btn-lg" type="submit" [class.loading]="busy()" [disabled]="busy()">Entrar</button>
             </form>
             <p class="small center mb-0 alt">¿No tienes cuenta? <a routerLink="/registro">Créala gratis</a></p>
+          } @else if (mode() === 'forgot') {
+            <h1>Recupera tu contraseña</h1>
+            @if (sent()) {
+              <p class="alert alert-ok mb-0" role="status"><app-icon name="checkCircle" [size]="18" /> Si el correo tiene una cuenta, te llegará un enlace para elegir una contraseña nueva. Revisa también la carpeta de spam.</p>
+            } @else {
+              <p class="muted mb-0">Escribe el correo de tu cuenta y te enviamos un enlace para elegir una contraseña nueva.</p>
+              <form class="stack" #f="ngForm" (ngSubmit)="forgot(f)">
+                <div class="field">
+                  <label for="femail">Correo</label>
+                  <input id="femail" class="input" type="email" name="email" ngModel required email autocomplete="email" inputmode="email" placeholder="tu@correo.com" />
+                </div>
+                <app-captcha (token)="captcha.set($event)" />
+                @if (error()) { <p class="err-box" role="alert"><app-icon name="alert" [size]="16" /> {{ error() }}</p> }
+                <button class="btn btn-primary btn-block btn-lg" type="submit" [class.loading]="busy()" [disabled]="busy()">Enviar enlace</button>
+              </form>
+            }
+            <p class="small center mb-0 alt"><a routerLink="/entrar">Volver a entrar</a></p>
+          } @else if (mode() === 'reset') {
+            <h1>Elige una contraseña nueva</h1>
+            @if (store.loading()) {
+              <span class="sk sk-line"></span>
+            } @else if (store.user()) {
+              <form class="stack" #f="ngForm" (ngSubmit)="reset(f)">
+                <div class="field">
+                  <label for="npass">Contraseña nueva</label>
+                  <div class="pw">
+                    <input id="npass" class="input" [type]="showPass() ? 'text' : 'password'" name="password" ngModel required minlength="6" autocomplete="new-password" />
+                    <button type="button" class="eye" (click)="showPass.set(!showPass())" [attr.aria-label]="showPass() ? 'Ocultar contraseña' : 'Mostrar contraseña'" [attr.aria-pressed]="showPass()">
+                      <app-icon [name]="showPass() ? 'eyeOff' : 'eye'" [size]="18" />
+                    </button>
+                  </div>
+                  <span class="hint">Mínimo 6 caracteres.</span>
+                </div>
+                <div class="field">
+                  <label for="npass2">Repite la contraseña</label>
+                  <input id="npass2" class="input" [type]="showPass() ? 'text' : 'password'" name="confirm" ngModel required autocomplete="new-password" />
+                </div>
+                @if (error()) { <p class="err-box" role="alert"><app-icon name="alert" [size]="16" /> {{ error() }}</p> }
+                <button class="btn btn-cta btn-block btn-lg" type="submit" [class.loading]="busy()" [disabled]="busy()">Guardar contraseña</button>
+              </form>
+            } @else {
+              <p class="err-box" role="alert"><app-icon name="alert" [size]="16" /> El enlace venció o ya se usó. Pide uno nuevo.</p>
+              <a routerLink="/recuperar" class="btn btn-primary btn-block btn-lg">Pedir otro enlace</a>
+            }
           } @else {
             <div class="progress-steps" aria-hidden="true"><span class="on"></span><span></span></div>
             <p class="eyebrow mb-0">Paso 1 de 2 · Registro rápido</p>
@@ -72,18 +119,11 @@ import { Icon } from '../shared/icon';
                   <label for="cname">Nombre de la empresa</label>
                   <input id="cname" class="input" name="companyName" ngModel required autocomplete="organization" />
                 </div>
-                <div class="grid-2 rise" style="--i:1">
-                  <div class="field">
-                    <label for="rif">RIF</label>
-                    <input id="rif" class="input" name="rif" ngModel required placeholder="J-12345678-9" />
-                  </div>
-                  <div class="field">
-                    <label for="ccity">Ciudad</label>
-                    <select id="ccity" class="select" name="city" ngModel required>
-                      @for (c of cities; track c) { <option [value]="c">{{ c }}</option> }
-                    </select>
-                  </div>
+                <div class="field rise" style="--i:1">
+                  <label for="rif">RIF / identificación fiscal</label>
+                  <input id="rif" class="input" name="rif" ngModel required placeholder="J-12345678-9" />
                 </div>
+                <app-place-fields class="rise" style="--i:2" />
               }
               <div class="field">
                 <label for="name">{{ role() === 'empresa' ? 'Nombre del reclutador' : 'Nombre y apellido' }}</label>
@@ -107,6 +147,7 @@ import { Icon } from '../shared/icon';
                 </div>
                 <span class="hint">Mínimo 6 caracteres.</span>
               </div>
+              <app-captcha (token)="captcha.set($event)" />
               @if (error()) { <p class="err-box" role="alert"><app-icon name="alert" [size]="16" /> {{ error() }}</p> }
               <button class="btn btn-cta btn-block btn-lg" type="submit" [class.loading]="busy()" [disabled]="busy()">Crear cuenta</button>
             </form>
@@ -123,7 +164,7 @@ import { Icon } from '../shared/icon';
     .brand-panel { display: none; position: relative; overflow: hidden; padding: 40px; color: #e0f2fe;
       background: radial-gradient(90% 70% at 100% 100%, rgb(34 197 94 / .35), transparent 60%), radial-gradient(70% 60% at 0% 0%, rgb(14 165 233 / .45), transparent 60%), #0b2e4a; }
     @media (min-width: 900px) { .brand-panel { display: flex; flex-direction: column; gap: 20px; } }
-    .logo { width: 44px; height: 44px; border-radius: 14px; display: grid; place-items: center; color: #fff; background: rgb(255 255 255 / .14); border: 1px solid rgb(255 255 255 / .2); }
+    .logo { height: 40px; width: auto; align-self: flex-start; }
     .brand-panel h2 { color: #fff; font-size: 2rem; margin: 12px 0 0; }
     .brand-panel ul { list-style: none; padding: 0; margin: 0; display: grid; gap: 12px; }
     .brand-panel li { display: flex; gap: 10px; align-items: center; font-weight: 600; }
@@ -151,33 +192,55 @@ import { Icon } from '../shared/icon';
     .err-box app-icon { margin-top: 2px; }
     @keyframes shake { 20%, 60% { translate: -4px 0; } 40%, 80% { translate: 4px 0; } }
     .alt { padding-top: 14px; border-top: 1px solid var(--border); }
+    .forgot { align-self: flex-end; margin-top: -4px; }
+
   `,
 })
 export class Auth {
-  private store = inject(Store);
+  store = inject(Store);
   private router = inject(Router);
   private route = inject(ActivatedRoute);
-  cities = CITIES;
-  mode = computed(() => this.route.snapshot.data['mode'] as 'login' | 'register');
+  mode = computed(() => this.route.snapshot.data['mode'] as 'login' | 'register' | 'forgot' | 'reset');
   role = signal<Role>(this.route.snapshot.queryParamMap.get('rol') === 'empresa' ? 'empresa' : 'candidato');
   error = signal('');
   busy = signal(false);
   showPass = signal(false);
+  sent = signal(false);
+  captcha = signal('');
+  private captchaBox = viewChild(Captcha);
 
-  /** Corre la acción con el botón bloqueado; si no hay error, va al panel. */
-  private async submit(action: () => Promise<string | null>, ok?: string) {
-    this.busy.set(true);
-    this.error.set('');
-    const err = await action();
-    this.busy.set(false);
-    if (err) return this.error.set(err);
+  /** Con verificación activa, no se manda nada hasta que el visitante la pase. */
+  private needsCaptcha() {
+    if (!Captcha.enabled || this.captcha()) return false;
+    this.error.set('Marca la casilla de verificación.');
+    return true;
+  }
+
+  /** Token de la verificación de humano, o nada si está apagada. */
+  private get token() {
+    return this.captcha() || undefined;
+  }
+
+  private goHome(ok?: string) {
     if (ok) this.store.notify(ok);
     this.router.navigateByUrl(this.store.homeUrl());
   }
 
+  /** Corre la acción con el botón bloqueado; si no hay error, sigue con done (por defecto, ir al panel). */
+  private async submit(action: () => Promise<string | null>, done = () => this.goHome()) {
+    this.busy.set(true);
+    this.error.set('');
+    const err = await action();
+    this.busy.set(false);
+    this.captchaBox()?.reset();
+    if (err) return this.error.set(err);
+    done();
+  }
+
   login(f: NgForm) {
     if (f.invalid) return this.error.set('Completa correo y contraseña.');
-    this.submit(() => this.store.login(f.value.email, f.value.password));
+    if (this.needsCaptcha()) return;
+    this.submit(() => this.store.login(f.value.email, f.value.password, this.token));
   }
 
   register(f: NgForm) {
@@ -185,14 +248,27 @@ export class Auth {
       f.control.markAllAsTouched();
       return this.error.set('Revisa los campos: todos son obligatorios y el teléfono debe tener 10 dígitos o más.');
     }
+    if (this.needsCaptcha()) return;
     const v = f.value;
     this.submit(
       () =>
         this.store.register({
           name: v.name, email: v.email, phone: v.phone, password: v.password, role: this.role(),
-          company: this.role() === 'empresa' ? { name: v.companyName, rif: v.rif, city: v.city } : undefined,
-        }),
-      '¡Cuenta creada!',
+          company: this.role() === 'empresa' ? { name: v.companyName, rif: v.rif, country: v.country, region: v.region, city: v.city.trim() } : undefined,
+        }, this.token),
+      () => this.goHome('¡Cuenta creada!'),
     );
+  }
+
+  forgot(f: NgForm) {
+    if (f.invalid) return this.error.set('Escribe un correo válido.');
+    if (this.needsCaptcha()) return;
+    this.submit(() => this.store.sendPasswordReset(f.value.email, this.token), () => this.sent.set(true));
+  }
+
+  reset(f: NgForm) {
+    if (f.invalid) return this.error.set('La contraseña debe tener al menos 6 caracteres.');
+    if (f.value.password !== f.value.confirm) return this.error.set('Las contraseñas no coinciden.');
+    this.submit(() => this.store.updatePassword(f.value.password), () => this.goHome('Contraseña actualizada.'));
   }
 }

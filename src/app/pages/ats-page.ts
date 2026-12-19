@@ -91,9 +91,14 @@ const GUEST_CRITERIA = 2;
               <h3>Tu CV tiene bajo impacto para los filtros de las empresas</h3>
               <p class="mb-0">Mejora tus posibilidades antes de postularte. Nuestro equipo lo reescribe y diseña para superar <b>80/90</b> en el escáner.</p>
             </div>
+            <div class="up-acts">
             <a [href]="whatsapp(r.total)" target="_blank" rel="noopener" class="btn btn-cta">
               <app-icon name="message" [size]="18" /> Optimizar mi CV con Curriculum Digitales Ve
             </a>
+            <a [href]="cvUrl" target="_blank" rel="noopener" class="btn btn-outline">
+              <app-icon name="filePlus" [size]="18" /> O créalo tú en nuestro editor
+            </a>
+            </div>
           </div>
         }
 
@@ -189,7 +194,8 @@ const GUEST_CRITERIA = 2;
     .upsell { margin-top: 16px; display: flex; flex-direction: column; gap: 14px; background: var(--warn-tint); border-color: var(--warn-border); color: var(--warn-tint-ink); }
     .upsell h3 { color: inherit; margin-bottom: 4px; }
     .up-ic { width: 44px; height: 44px; border-radius: 12px; display: grid; place-items: center; background: var(--surface); color: var(--warn-ink); flex-shrink: 0; }
-    @media (min-width: 900px) { .upsell { flex-direction: row; align-items: center; } .upsell .btn { flex: 0 0 290px; } }
+    .up-acts { display: flex; flex-direction: column; gap: 8px; }
+    @media (min-width: 900px) { .upsell { flex-direction: row; align-items: center; } .up-acts { flex: 0 0 290px; } }
     .upsell .btn { white-space: normal; text-align: center; }
     .sec-t { font-size: 1.25rem; margin: 32px 0 14px; }
     .criteria { display: grid; gap: 12px; }
@@ -223,6 +229,7 @@ export class AtsPage {
   areas = AREA_NAMES;
   area = this.store.user()?.profile?.area ?? AREA_NAMES[1];
   threshold = CONFIG.atsThreshold;
+  cvUrl = CONFIG.cvBuilderUrl;
   busy = signal(false);
   over = signal(false);
   error = signal('');
@@ -245,7 +252,7 @@ export class AtsPage {
     const msg = score != null
       ? `Hola, vengo de la App de Empleos Talento Local, saqué ${score}/90 en mi evaluación ATS y quiero mejorar mi currículum.`
       : 'Hola, vengo de la App de Empleos Talento Local y quiero mejorar mi currículum.';
-    return waLink(msg, CONFIG.whatsapp);
+    return waLink(msg, this.store.settings().whatsapp);
   }
 
   /** Sin cuenta se ven solo los criterios más flojos: el resto es el gancho para registrarse. */

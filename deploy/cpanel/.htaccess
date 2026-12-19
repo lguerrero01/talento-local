@@ -1,4 +1,12 @@
 AddType text/javascript .mjs
+AddType application/manifest+json .webmanifest
+
+# El service worker se revisa siempre: un sw.js viejo en caché no debe quedarse.
+<IfModule mod_headers.c>
+  <Files "sw.js">
+    Header set Cache-Control "no-cache"
+  </Files>
+</IfModule>
 DirectoryIndex index.php
 
 RewriteEngine On

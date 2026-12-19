@@ -1,6 +1,6 @@
 import { Component, computed, input, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
-import { CONFIG } from '../core/config';
+import { CONFIG, DEFAULT_COUNTRY } from '../core/config';
 import { Vacancy } from '../core/models';
 import { Icon } from './icon';
 
@@ -44,6 +44,10 @@ export const slug = (s: string) => norm(s).replace(/[^a-z0-9]+/g, '-').replace(/
 /** Busca en la lista el valor cuyo slug coincide; '' si no hay. */
 export const fromSlug = (list: readonly string[], s: string | null) => list.find((x) => slug(x) === s) ?? '';
 
+/** "Ciudad" en Venezuela, "Ciudad, País" fuera. */
+export const placeLabel = (v: { city: string; country?: string }) =>
+  v.country && v.country !== DEFAULT_COUNTRY ? `${v.city}, ${v.country}` : v.city;
+
 /** Link de WhatsApp con el texto listo. Sin teléfono, abre el selector de contacto. */
 export const waLink = (text: string, phone = '') => `https://wa.me/${phone}?text=${encodeURIComponent(text)}`;
 
@@ -71,14 +75,15 @@ export function scoreTone(score: number | undefined, max = 90): Tone {
 export const TONE_CHIP: Record<Tone, string> = { good: 'chip chip-green', mid: 'chip chip-warn', low: 'chip chip-danger', '': 'chip chip-gray' };
 export const TONE_LABEL: Record<Tone, string> = { good: 'Alto impacto', mid: 'Impacto medio', low: 'Bajo impacto', '': '' };
 
-/** Iniciales sobre un color estable por nombre. Tamaños: class="sm" | "lg", forma: class="round". */
+/** Logo o foto si hay; si no, iniciales sobre un color estable por nombre. Tamaños: class="sm" | "lg", forma: class="round". */
 @Component({
   selector: 'app-avatar',
-  host: { class: 'avatar', 'aria-hidden': 'true', '[style.--av]': 'color()' },
-  template: `{{ text() }}`,
+  host: { class: 'avatar', 'aria-hidden': 'true', '[style.--av]': 'color()', '[class.has-img]': '!!src()' },
+  template: `@if (src()) { <img [src]="src()" alt="" loading="lazy" decoding="async" /> } @else { {{ text() }} }`,
 })
 export class Avatar {
   name = input.required<string>();
+  src = input<string>();
   text = computed(() => initials(this.name()));
   color = computed(() => avatarColor(this.name()));
 }
@@ -109,7 +114,7 @@ const CARD_FRAME = `
     @let v = job();
     <a class="card card-link job" [class.featured]="v.featured" [routerLink]="['/empleos', v.id]" (click)="morphId.set(v.id)">
       <div class="top">
-        <app-avatar [name]="v.companyName" [style.view-transition-name]="morphId() === v.id ? 'logo' : null" />
+        <app-avatar [name]="v.companyName" [src]="v.companyAvatar" [style.view-transition-name]="morphId() === v.id ? 'logo' : null" />
         <div class="co">
           <span class="company">{{ v.companyName }}</span>
           <span class="xs muted">{{ timeAgo(v.createdAt) }}</span>
@@ -118,7 +123,7 @@ const CARD_FRAME = `
       </div>
       <h3>{{ v.title }}</h3>
       <div class="meta">
-        <span><app-icon name="pin" [size]="15" /> {{ v.city }}</span>
+        <span><app-icon name="pin" [size]="15" /> {{ place(v) }}</span>
         <span><app-icon name="briefcase" [size]="15" /> {{ v.modality }}</span>
       </div>
       <div class="foot">
@@ -144,6 +149,7 @@ const CARD_FRAME = `
 })
 export class JobCard {
   job = input.required<Vacancy>();
+  place = placeLabel;
   morphId = morphId;
   salary = salary;
   timeAgo = timeAgo;

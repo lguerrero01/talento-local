@@ -1,7 +1,7 @@
 import { Component, computed, inject } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
-import { AREA_NAMES, CITIES } from '../core/config';
+import { AREA_NAMES, COUNTRIES } from '../core/config';
 import { Store } from '../core/store';
 import { Icon } from '../shared/icon';
 import { EmptyState, JobCard, JobCardSkeleton, Score } from '../shared/ui';
@@ -31,10 +31,10 @@ const AREA_ICON: Record<string, string> = {
           </label>
           <label class="field-i">
             <app-icon name="pin" />
-            <span class="sr-only">Ciudad</span>
-            <select class="select" name="city" [(ngModel)]="city">
-              <option value="">Todas las ciudades</option>
-              @for (c of cities; track c) { <option [value]="c">{{ c }}</option> }
+            <span class="sr-only">País</span>
+            <select class="select" name="country" [(ngModel)]="country">
+              <option value="">Todos los países</option>
+              @for (c of countries; track c) { <option [value]="c">{{ c }}</option> }
             </select>
           </label>
           <button class="btn btn-cta btn-lg" type="submit"><app-icon name="search" [size]="18" /> Buscar empleo</button>
@@ -266,9 +266,9 @@ const AREA_ICON: Record<string, string> = {
 export class Home {
   store = inject(Store);
   private router = inject(Router);
-  cities = CITIES;
+  countries = COUNTRIES;
   q = '';
-  city = this.store.user()?.profile?.city ?? '';
+  country = this.store.user()?.profile?.country ?? '';
   popular = ['Ventas', 'Cajero', 'Farmacia', 'Chofer', 'Angular'];
   skeletons = [0, 1, 2, 3, 4, 5];
   criteria = ['Datos de contacto', 'Estructura legible', 'Perfil profesional', 'Experiencia y logros', 'Formación', 'Habilidades', 'Palabras clave', 'Legibilidad'];
@@ -287,6 +287,6 @@ export class Home {
   });
 
   search() {
-    this.router.navigate(['/empleos'], { queryParams: { q: this.q || null, city: this.city || null } });
+    this.router.navigate(['/empleos'], { queryParams: { q: this.q || null, country: this.country || null } });
   }
 }

@@ -80,6 +80,30 @@ create table if not exists public.payments (
   created_at timestamptz not null default now()
 );
 
+-- Columnas agregadas después: "if not exists" deja correr el archivo de nuevo sobre una base existente.
+alter table public.vacancies add column if not exists country text not null default 'Venezuela';
+alter table public.vacancies add column if not exists region text;
+alter table public.profiles add column if not exists avatar_url text;
+alter table public.profiles drop constraint if exists profiles_avatar_url;
+alter table public.profiles add constraint profiles_avatar_url
+  check (avatar_url is null or avatar_url like 'https://%/storage/v1/object/public/avatars/%');
+-- Estado de las vacantes venezolanas que ya existían (mismo mapa que places.json → cityRegion).
+update public.vacancies v set region = m.region
+from (values ('Caracas', 'Distrito Capital'), ('Maracaibo', 'Zulia'), ('Valencia', 'Carabobo'), ('Barquisimeto', 'Lara'),
+  ('Maracay', 'Aragua'), ('Ciudad Guayana', 'Bolívar'), ('Barcelona', 'Anzoátegui'), ('Puerto La Cruz', 'Anzoátegui'),
+  ('Maturín', 'Monagas'), ('Mérida', 'Mérida'), ('San Cristóbal', 'Táchira'), ('Cumaná', 'Sucre'), ('Barinas', 'Barinas'),
+  ('Punto Fijo', 'Falcón'), ('Los Teques', 'Miranda'), ('Ciudad Bolívar', 'Bolívar'), ('Porlamar', 'Nueva Esparta')) as m(city, region)
+where v.region is null and v.country = 'Venezuela' and v.city = m.city;
+-- Avisos push: los que ya existían no se envían.
+do $$
+begin
+  if not exists (select 1 from information_schema.columns where table_schema = 'public' and table_name = 'notifications' and column_name = 'pushed_at') then
+    alter table public.notifications add column pushed_at timestamptz;
+    update public.notifications set pushed_at = now();
+  end if;
+end $$;
+create index if not exists notifications_unpushed on public.notifications (visible_at) where pushed_at is null;
+
 drop index if exists public.vacancies_city_area;
 -- Fuente única de precios y límites: la leen los triggers y la app (null = ilimitado).
 -- Los valores iniciales solo se insertan si la fila no existe: para cambiar un precio, editar la tabla.
@@ -178,7 +202,8 @@ begin
   values (
     new.id, r, coalesce(meta->>'name', ''), coalesce(new.email, ''), coalesce(meta->>'phone', ''),
     case when r = 'empresa' then 'emprendedor' else 'free' end,
-    case when r = 'empresa' then jsonb_build_object('name', meta->>'company_name', 'rif', meta->>'rif', 'city', meta->>'city', 'verified', false) end
+    case when r = 'empresa' then jsonb_build_object('name', meta->>'company_name', 'rif', meta->>'rif', 'city', meta->>'city',
+      'country', coalesce(meta->>'country', 'Venezuela'), 'region', meta->>'region', 'verified', false) end
   );
   return new;
 end $$;
@@ -223,6 +248,8 @@ begin
     raise exception 'Tu plan permite % vacante(s) activa(s). Mejora tu plan para publicar más.', pl.vacancies;
   end if;
   new.company_name := coalesce(me.company->>'name', me.name);
+  new.country := coalesce(nullif(trim(new.country), ''), 'Venezuela');
+  new.city := trim(new.city);
   new.created_at := now();
   new.expires_at := now() + make_interval(days => coalesce(pl.days, 30));
   new.featured := pl.featured;
@@ -234,7 +261,7 @@ drop trigger if exists before_vacancy on public.vacancies;
 create trigger before_vacancy before insert on public.vacancies
   for each row when (new.company_id is not null) execute function public.before_vacancy();
 
-/** Alertas: candidatos de la misma ciudad y área. Pro al instante, gratis 24 h después. */
+/** Alertas: candidatos de la misma ciudad (y país) y área. Pro al instante, gratis 24 h después. */
 create or replace function public.after_vacancy() returns trigger
 language plpgsql security definer set search_path = public as $$
 begin
@@ -242,7 +269,8 @@ begin
   select p.id, 'Nueva vacante en ' || new.city || ': ' || new.title, '/empleos/' || new.id,
          now() + case when effective_plan(p) = 'pro' then interval '0' else interval '24 hours' end
   from profiles p
-  where p.role = 'candidato' and p.profile->>'city' = new.city and p.profile->>'area' = new.area;
+  where p.role = 'candidato' and lower(p.profile->>'city') = lower(new.city) and p.profile->>'area' = new.area
+    and coalesce(p.profile->>'country', 'Venezuela') = new.country;
   return new;
 end $$;
 
@@ -369,7 +397,7 @@ end $$;
 
 -- ============ Vista pública de empresas (sin contacto) ============
 create or replace view public.public_companies as
-  select id, company, effective_plan(p) as plan from profiles p where role = 'empresa';
+  select id, company, effective_plan(p) as plan, avatar_url from profiles p where role = 'empresa';
 
 -- ============ RLS ============
 -- (select fn()) hace que Postgres evalúe la función una vez por consulta y no por fila.
@@ -400,6 +428,9 @@ drop policy if exists vacancies_insert on public.vacancies;
 create policy vacancies_insert on public.vacancies for insert to authenticated with check (company_id = (select auth.uid()));
 drop policy if exists vacancies_update on public.vacancies;
 create policy vacancies_update on public.vacancies for update to authenticated using (company_id = (select auth.uid()) or (select is_admin()));
+-- Borrar es solo del admin (borra también postulaciones y mensajes en cascada). La empresa cierra, no borra.
+drop policy if exists vacancies_delete on public.vacancies;
+create policy vacancies_delete on public.vacancies for delete to authenticated using ((select is_admin()));
 
 drop policy if exists applications_select on public.applications;
 create policy applications_select on public.applications for select to authenticated using (
@@ -534,6 +565,116 @@ create policy cv_files_admin on storage.objects for all to authenticated
   using (bucket_id = 'cv-files' and (select is_admin()))
   with check (bucket_id = 'cv-files' and (select is_admin()));
 
+-- ============ Datos de cobro editables (Pago Móvil, WhatsApp, tasa BCV) ============
+-- Claves: pagoMovil {banco, rif, telefono, titular}, whatsapp (texto), tasaBcv (número). Sin fila, la app usa config.ts.
+create table if not exists public.settings (
+  key text primary key check (key in ('pagoMovil', 'whatsapp', 'tasaBcv')),
+  value jsonb not null
+);
+alter table public.settings enable row level security;
+drop policy if exists settings_select on public.settings;
+create policy settings_select on public.settings for select to anon, authenticated using (true);
+drop policy if exists settings_write on public.settings;
+create policy settings_write on public.settings for all to authenticated using ((select is_admin())) with check ((select is_admin()));
+grant select on public.settings to anon, authenticated;
+grant insert, update on public.settings to authenticated;
+
+-- ============ Storage: logos de empresas y fotos de candidatos (públicos) ============
+insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
+values ('avatars', 'avatars', true, 2097152, array['image/png', 'image/jpeg', 'image/webp'])
+on conflict (id) do nothing;
+drop policy if exists avatars_own on storage.objects;
+create policy avatars_own on storage.objects for all to authenticated
+  using (bucket_id = 'avatars' and (storage.foldername(name))[1] = (select auth.uid())::text)
+  with check (bucket_id = 'avatars' and (storage.foldername(name))[1] = (select auth.uid())::text);
+
+-- ============ Avisos push (Web Push) ============
+-- Cada navegador suscrito. La Edge Function send-push (supabase/functions) los lee con la service role.
+create table if not exists public.push_subscriptions (
+  endpoint text primary key,
+  user_id uuid not null references public.profiles on delete cascade,
+  p256dh text not null,
+  auth text not null,
+  created_at timestamptz not null default now()
+);
+create index if not exists push_subscriptions_user on public.push_subscriptions (user_id);
+alter table public.push_subscriptions enable row level security;
+drop policy if exists push_own on public.push_subscriptions;
+create policy push_own on public.push_subscriptions for all to authenticated
+  using (user_id = (select auth.uid())) with check (user_id = (select auth.uid()));
+grant select, insert, update, delete on public.push_subscriptions to authenticated;
+
+/** Guarda la suscripción de este navegador para quien tiene la sesión, aunque antes fuera de otro usuario. */
+create or replace function public.save_push_subscription(sub_endpoint text, sub_p256dh text, sub_auth text) returns void
+language sql security definer set search_path = public as $$
+  insert into push_subscriptions (endpoint, user_id, p256dh, auth) values (sub_endpoint, auth.uid(), sub_p256dh, sub_auth)
+  on conflict (endpoint) do update set user_id = excluded.user_id, p256dh = excluded.p256dh, auth = excluded.auth
+$$;
+revoke execute on function public.save_push_subscription(text, text, text) from public, anon;
+grant execute on function public.save_push_subscription(text, text, text) to authenticated;
+
+-- Claves VAPID: las crea send-push la primera vez. Sin políticas: solo la service role (la función) las ve.
+create table if not exists public.push_keys (
+  id int primary key check (id = 1),
+  public_key text not null,
+  private_key text not null
+);
+alter table public.push_keys enable row level security;
+revoke all on public.push_keys from anon, authenticated;
+-- Lo que usa send-push con la service role (este proyecto no da permisos por defecto en tablas nuevas).
+grant select, insert on public.push_keys to service_role;
+grant select, update on public.notifications to service_role;
+grant select, delete on public.push_subscriptions to service_role;
+
+-- Secreto compartido entre la base y send-push: se genera solo, en Vault, y nadie lo copia a mano.
+do $$
+begin
+  if not exists (select 1 from vault.secrets where name = 'push_secret') then
+    perform vault.create_secret(replace(gen_random_uuid()::text || gen_random_uuid()::text, '-', ''), 'push_secret');
+  end if;
+end $$;
+create or replace function public.push_secret() returns text
+language sql stable security definer set search_path = public as $$
+  select decrypted_secret from vault.decrypted_secrets where name = 'push_secret'
+$$;
+revoke execute on function public.push_secret() from public, anon, authenticated;
+grant execute on function public.push_secret() to service_role;
+
+-- Llama a send-push con pg_net, firmando con push_secret.
+create extension if not exists pg_net with schema extensions;
+create or replace function public.push_dispatch() returns void
+language plpgsql security definer set search_path = public as $$
+declare
+  secret text;
+begin
+  -- Nada pendiente (lo normal en cada pasada del cron): no se llama a la función. Usa notifications_unpushed.
+  if not exists (select 1 from notifications where pushed_at is null and visible_at <= now()) then return; end if;
+  secret := push_secret();
+  perform net.http_post(
+    url := 'https://heydzivcdjxxtpuavbzw.supabase.co/functions/v1/send-push',
+    headers := jsonb_build_object('Content-Type', 'application/json', 'x-push-secret', secret),
+    body := '{}'::jsonb
+  );
+end $$;
+revoke execute on function public.push_dispatch() from public, anon, authenticated;
+
+-- Un llamado por inserción (no por fila): una vacante que alerta a 500 candidatos hace un solo llamado.
+-- Si todas las filas nuevas tienen demora (plan gratis), no llama: las manda el cron.
+create or replace function public.after_notification() returns trigger
+language plpgsql security definer set search_path = public as $$
+begin
+  if exists (select 1 from inserted where visible_at <= now()) then perform push_dispatch(); end if;
+  return null;
+end $$;
+drop trigger if exists after_notification on public.notifications;
+create trigger after_notification after insert on public.notifications
+  referencing new table as inserted
+  for each statement execute function public.after_notification();
+
+-- Las alertas con demora (plan gratis, 24 h) salen en la siguiente pasada del cron.
+create extension if not exists pg_cron;
+select cron.schedule('push-delayed', '*/10 * * * *', 'select public.push_dispatch()');
+
 -- ============ Realtime ============
 do $$
 declare t text;
@@ -566,6 +707,7 @@ where not exists (select 1 from public.vacancies where company_id is null);
 -- ============ Permisos (las filas visibles las decide RLS) ============
 grant usage on schema public to anon, authenticated;
 grant select on public.vacancies, public.public_companies to anon;
+grant delete on public.vacancies to authenticated;
 grant select, insert, update on public.profiles, public.vacancies, public.applications, public.messages, public.notifications, public.payments to authenticated;
 grant select on public.public_companies to authenticated;
 grant execute on function public.auth_role(), public.is_admin(), public.auth_plan(), public.effective_plan(public.profiles) to anon, authenticated;

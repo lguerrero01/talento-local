@@ -49,7 +49,7 @@ type Sort = 'ats' | 'years' | 'recent';
             @let a = row.app; @let c = row.user;
             <div class="card person rise" [style.--i]="k" [class.open]="openId() === a.id" [class.new]="a.status === 'enviado'">
               <button class="summary" (click)="toggle(a.id)" [attr.aria-expanded]="openId() === a.id" [attr.aria-controls]="'det-' + a.id">
-                <app-avatar class="round" [name]="c.name" />
+                <app-avatar class="round" [name]="c.name" [src]="c.avatarUrl" />
                 <span class="who">
                   <b>{{ c.name }}</b>
                   @if (c.plan === 'pro') { <span class="chip chip-pro"><app-icon name="star" [size]="12" /> Destacado</span> }

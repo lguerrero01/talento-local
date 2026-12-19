@@ -29,13 +29,9 @@ main { flex: 1; outline: none; }
 
 .brand { display: inline-flex; align-items: center; gap: 10px; font-weight: 700; font-size: 1.125rem; letter-spacing: -0.02em; color: var(--heading); text-decoration: none !important; min-height: 44px; }
 .brand b { color: var(--link); font-weight: 800; }
-.logo {
-  width: 34px; height: 34px; border-radius: 10px; color: #fff; display: grid; place-items: center;
-  background: linear-gradient(140deg, #0ea5e9, #0369a1 55%, #15803d);
-  box-shadow: inset 0 1px 0 rgb(255 255 255 / .25), 0 4px 12px -4px rgb(3 105 161 / .6);
-  transition: transform .4s var(--ease-spring);
-}
-.brand:hover .logo { transform: rotate(-8deg) scale(1.06); }
+.brand-logo { display: block; }
+.brand-logo img { display: block; height: 34px; width: auto; }
+@media (max-width: 380px) { .brand-logo img { height: 28px; } }
 
 .links { display: flex; align-items: center; gap: 2px; }
 .links > a:not(.btn) {

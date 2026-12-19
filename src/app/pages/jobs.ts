@@ -3,7 +3,8 @@ import { Component, computed, effect, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { Meta, Title } from '@angular/platform-browser';
 import { ActivatedRoute, Router } from '@angular/router';
-import { AREA_NAMES, CITIES, MODALITIES } from '../core/config';
+import { AREA_NAMES, CITIES, CITY_REGION, COUNTRIES, DEFAULT_COUNTRY, MODALITIES, REGIONS, sortEs } from '../core/config';
+import { Place } from '../core/models';
 import { Store } from '../core/store';
 import { Icon } from '../shared/icon';
 import { EmptyState, JobCard, JobCardSkeleton, fromSlug, norm, slug } from '../shared/ui';
@@ -15,10 +16,10 @@ import { EmptyState, JobCard, JobCardSkeleton, fromSlug, norm, slug } from '../s
     <div class="container">
       <div class="page-head">
         <p class="eyebrow">Bolsa de empleo</p>
-        <h1>Empleos{{ city() ? ' en ' + city() : '' }}</h1>
+        <h1>Empleos{{ where() ? ' en ' + where() : '' }}</h1>
         <p class="count" aria-live="polite">
           @if (store.loading()) { <span class="sk sk-line count-sk"></span> }
-          @else { <b>{{ results().length }}</b> vacante{{ results().length === 1 ? '' : 's' }} activa{{ results().length === 1 ? '' : 's' }}{{ city() ? '' : ' en Venezuela' }} }
+          @else { <b>{{ results().length }}</b> vacante{{ results().length === 1 ? '' : 's' }} activa{{ results().length === 1 ? '' : 's' }}{{ where() ? '' : ' en Latinoamérica' }} }
         </p>
       </div>
 
@@ -36,10 +37,24 @@ import { EmptyState, JobCard, JobCardSkeleton, fromSlug, norm, slug } from '../s
         </div>
         <div class="more" id="more-filters">
           <label class="field">
+            <span class="label">País</span>
+            <select class="select" [ngModel]="country()" (ngModelChange)="setCountry($event)">
+              <option value="">Todos</option>
+              @for (c of countries; track c) { <option [value]="c">{{ c }}</option> }
+            </select>
+          </label>
+          <label class="field">
+            <span class="label">Estado / provincia</span>
+            <select class="select" [ngModel]="region()" (ngModelChange)="setRegion($event)" [disabled]="!regions().length">
+              <option value="">Todos</option>
+              @for (r of regions(); track r) { <option [value]="r">{{ r }}</option> }
+            </select>
+          </label>
+          <label class="field">
             <span class="label">Ciudad</span>
             <select class="select" [ngModel]="city()" (ngModelChange)="city.set($event)">
               <option value="">Todas</option>
-              @for (c of cities; track c) { <option [value]="c">{{ c }}</option> }
+              @for (c of cities(); track c) { <option [value]="c">{{ c }}</option> }
             </select>
           </label>
           <label class="field">
@@ -66,7 +81,7 @@ import { EmptyState, JobCard, JobCardSkeleton, fromSlug, norm, slug } from '../s
           }
           @if (activeFilters().length > 1) { <button class="btn btn-ghost btn-sm" (click)="clear()">Limpiar todo</button> }
           @if (mineHint(); as p) {
-            <button class="btn btn-outline btn-sm mine" (click)="city.set(p.city); area.set(p.area)">
+            <button class="btn btn-outline btn-sm mine" (click)="mine(p)">
               <app-icon name="sparkles" [size]="16" /> Ver vacantes para mi perfil ({{ p.city }} · {{ p.area }})
             </button>
           }
@@ -102,9 +117,9 @@ import { EmptyState, JobCard, JobCardSkeleton, fromSlug, norm, slug } from '../s
     .more { display: none; gap: 12px; grid-template-columns: 1fr; }
     .open .more { display: grid; animation: rise .3s var(--ease-out) both; }
     @media (min-width: 768px) {
-      .filters { grid-template-columns: 1.6fr 3fr; align-items: end; padding: 14px; position: static; }
+      .filters { grid-template-columns: 1fr; padding: 14px; position: static; }
       .toggle { display: none; }
-      .more, .open .more { display: grid; grid-template-columns: repeat(3, 1fr); animation: none; }
+      .more, .open .more { display: grid; grid-template-columns: repeat(5, 1fr); animation: none; }
       .search-row { align-self: end; }
     }
     @media (max-width: 767px) { .more .field .label { font-size: .8125rem; } }
@@ -126,7 +141,7 @@ export class Jobs {
   private route = inject(ActivatedRoute);
   private title = inject(Title);
   private meta = inject(Meta);
-  cities = CITIES;
+  countries = COUNTRIES;
   areas = AREA_NAMES;
   modalities = MODALITIES;
   skeletons = [0, 1, 2, 3, 4, 5];
@@ -136,6 +151,8 @@ export class Jobs {
   q = signal(this.params.get('q') ?? '');
   // /trabajo/:city/:area es la versión indexable de los filtros ?city=&area=.
   private path = this.route.snapshot.paramMap;
+  country = signal(this.params.get('country') ?? '');
+  region = signal(this.params.get('region') ?? '');
   city = signal(fromSlug(CITIES, this.path.get('city')) || (this.params.get('city') ?? ''));
   area = signal(fromSlug(AREA_NAMES, this.path.get('area')) || (this.params.get('area') ?? ''));
   modality = signal(this.params.get('modality') ?? '');
@@ -143,6 +160,8 @@ export class Jobs {
   /** Filtros de selección activos, como chips que se pueden quitar. */
   activeFilters = computed(() =>
     [
+      { key: 'country', label: this.country(), clear: () => this.setCountry('') },
+      { key: 'region', label: this.region(), clear: () => this.setRegion('') },
       { key: 'city', label: this.city(), clear: () => this.city.set('') },
       { key: 'area', label: this.area(), clear: () => this.area.set('') },
       { key: 'modality', label: this.modality(), clear: () => this.modality.set('') },
@@ -154,6 +173,36 @@ export class Jobs {
     return p && !this.city() && !this.area() ? p : null;
   });
 
+  regions = computed(() => REGIONS[this.country()] ?? []);
+  /** Lugar más preciso elegido, para el título. */
+  where = computed(() => this.city() || this.region() || this.country());
+  /** Ciudades con vacantes en el país / estado elegido, más la lista venezolana para Venezuela. */
+  private inPlace = (p: Place) =>
+    (!this.country() || p.country === this.country()) && (!this.region() || p.region === this.region());
+  cities = computed(() => {
+    const inPlace = this.inPlace;
+    const fromJobs = this.store.activeVacancies().filter(inPlace).map((v) => v.city);
+    const known = CITIES.filter((c) => inPlace({ country: DEFAULT_COUNTRY, region: CITY_REGION[c], city: c }));
+    return sortEs(new Set([...known, ...fromJobs, this.city()].filter(Boolean)));
+  });
+
+  setCountry(c: string) {
+    this.country.set(c);
+    this.setRegion('');
+  }
+
+  setRegion(r: string) {
+    this.region.set(r);
+    this.city.set('');
+  }
+
+  mine(p: Place & { area: string }) {
+    this.country.set(p.country ?? DEFAULT_COUNTRY);
+    this.region.set(p.region ?? CITY_REGION[p.city] ?? '');
+    this.city.set(p.city);
+    this.area.set(p.area);
+  }
+
   /** Texto normalizado una vez por vacante, no en cada tecla. */
   private indexed = computed(() =>
     this.store.activeVacancies().map((v) => ({ v, text: norm(`${v.title} ${v.companyName} ${v.description} ${v.area}`) })),
@@ -164,6 +213,7 @@ export class Jobs {
     return this.indexed()
       .filter(
         ({ v, text }) =>
+          this.inPlace(v) &&
           (!this.city() || v.city === this.city()) &&
           (!this.area() || v.area === this.area()) &&
           (!this.modality() || v.modality === this.modality()) &&
@@ -176,15 +226,20 @@ export class Jobs {
     // Refleja los filtros en la URL (compartible) sin navegar: la página solo lee la URL al entrar.
     // Con ciudad, la URL es /trabajo/ciudad[/area]: la que indexa Google y muestra WhatsApp.
     effect((onCleanup) => {
+      // Solo las ciudades de la lista tienen ruta propia; el resto va en la query.
       const city = this.city(), area = this.area();
-      const path = city ? ['/trabajo', slug(city), ...(area ? [slug(area)] : [])] : ['/empleos'];
-      const queryParams = { q: this.q() || null, area: city ? null : area || null, modality: this.modality() || null };
+      const pretty = CITIES.includes(city) && !this.country() && !this.region();
+      const path = pretty ? ['/trabajo', slug(city), ...(area ? [slug(area)] : [])] : ['/empleos'];
+      const queryParams = {
+        q: this.q() || null, country: this.country() || null, region: this.region() || null, city: pretty ? null : city || null,
+        area: pretty ? null : area || null, modality: this.modality() || null,
+      };
       const url = this.router.serializeUrl(this.router.createUrlTree(path, { queryParams }));
       const t = setTimeout(() => this.location.replaceState(url), 300);
       onCleanup(() => clearTimeout(t));
     });
     effect(() => {
-      const what = `${this.area() ? 'Empleos de ' + this.area() : 'Empleos'} en ${this.city() || 'Venezuela'}`;
+      const what = `${this.area() ? 'Empleos de ' + this.area() : 'Empleos'} en ${this.where() || 'Latinoamérica'}`;
       this.title.setTitle(`${what} · Talento Local`);
       this.meta.updateTag({ name: 'description', content: `${what}. Postúlate gratis y mide tu CV con el auditor ATS.` });
     });
@@ -192,7 +247,7 @@ export class Jobs {
 
   clear() {
     this.q.set('');
-    this.city.set('');
+    this.setCountry('');
     this.area.set('');
     this.modality.set('');
   }

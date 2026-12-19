@@ -11,8 +11,13 @@ export const CONFIG = {
   whatsapp: '584120000000',
   /** Tasa BCV de referencia para la demo (Bs por USD). En producción viene de una API. */
   tasaBcv: 120.5,
+  /** Site key de Cloudflare Turnstile (verificación de humano). Vacía = sin verificación. La secret key va en Supabase → Authentication → Attack Protection. */
+  turnstileSiteKey: '',
+  /** Editor de CVs (Curriculum Digitales Ve). */
+  cvBuilderUrl: 'https://cv.empleatedigital.com',
   /** Puntaje bajo el cual se sugiere optimizar el CV. */
   atsThreshold: 60,
+  /** Valores iniciales: el admin los cambia desde su panel (tabla settings). */
   pagoMovil: {
     banco: 'Banco de Venezuela (0102)',
     rif: 'J-00000000-0',
@@ -23,6 +28,15 @@ export const CONFIG = {
 
 /** Ciudades y áreas (con sus palabras clave ATS). En JSON porque también las lee deploy/cpanel/index.php. */
 export const CITIES: string[] = places.cities;
+/** Países de Latinoamérica con sus estados / provincias. */
+export const REGIONS: Record<string, string[]> = places.countries;
+/** Orden alfabético en español (Á junto a A, Ñ después de N). */
+const collator = new Intl.Collator('es');
+export const sortEs = (list: Iterable<string>) => [...list].sort(collator.compare);
+export const COUNTRIES = sortEs(Object.keys(REGIONS));
+export const DEFAULT_COUNTRY = 'Venezuela';
+/** Estado de cada ciudad venezolana de CITIES. */
+export const CITY_REGION: Record<string, string> = places.cityRegion;
 export const AREAS: Record<string, string[]> = places.areas;
 
 export const AREA_NAMES = Object.keys(AREAS);

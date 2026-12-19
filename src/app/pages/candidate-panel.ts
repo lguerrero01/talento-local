@@ -4,6 +4,8 @@ import { CONFIG, STATUS_LABEL, STATUS_ORDER } from '../core/config';
 import { Application } from '../core/models';
 import { Store } from '../core/store';
 import { Chat } from '../shared/chat';
+import { AvatarUpload } from '../shared/avatar-upload';
+import { PushToggle } from '../shared/push-toggle';
 import { Icon } from '../shared/icon';
 import { Avatar, EmptyState, Score, TONE_LABEL, dateTime, scoreTone, timeAgo } from '../shared/ui';
 
@@ -11,13 +13,13 @@ type Tab = 'postulaciones' | 'mensajes' | 'alertas' | 'perfil';
 
 @Component({
   selector: 'app-candidate-panel',
-  imports: [RouterLink, Icon, Score, Chat, Avatar, EmptyState],
+  imports: [RouterLink, Icon, Score, Chat, Avatar, AvatarUpload, EmptyState, PushToggle],
   template: `
     @let u = store.user()!;
     <div class="container">
       <div class="page-head hello">
         <div class="who">
-          <app-avatar class="lg round" [name]="u.name" />
+          <app-avatar-upload [name]="u.name" [round]="true" label="Cambiar foto de perfil" />
           <div>
             <h1>Hola, {{ u.name.split(' ')[0] }}</h1>
             <p class="mb-0">
@@ -32,6 +34,16 @@ type Tab = 'postulaciones' | 'mensajes' | 'alertas' | 'perfil';
 
       @if (store.myPendingPayment()) {
         <div class="alert alert-info small rise"><app-icon name="clock" [size]="18" /> Tu Pago Móvil está en verificación. Activaremos tu plan apenas se confirme.</div>
+      }
+
+      <app-push-toggle />
+
+      @if (!u.ats) {
+        <div class="card cta-card rise">
+          <span class="cta-ic"><app-icon name="filePlus" [size]="20" /></span>
+          <div><b>¿Aún no tienes CV?</b><p class="small muted mb-0">Créalo gratis en minutos con un formato que pasa los filtros ATS.</p></div>
+          <a [href]="cvUrl" target="_blank" rel="noopener" class="btn btn-primary btn-sm"><app-icon name="filePlus" [size]="16" /> Crear mi CV</a>
+        </div>
       }
 
       <div class="kpis">
@@ -84,7 +96,7 @@ type Tab = 'postulaciones' | 'mensajes' | 'alertas' | 'perfil';
               @for (a of apps(); track a.app.id; let i = $index) {
                 <div class="card app rise" [style.--i]="i">
                   <div class="app-head">
-                    @if (a.vac) { <app-avatar [name]="a.vac.companyName" /> }
+                    @if (a.vac) { <app-avatar [name]="a.vac.companyName" [src]="a.vac.companyAvatar" /> }
                     <div class="grow">
                       <a class="app-t" [routerLink]="['/empleos', a.app.vacancyId]">{{ a.vac?.title }}</a>
                       <p class="small muted mb-0">{{ a.vac?.companyName }} · {{ a.vac?.city }} · enviada {{ timeAgo(a.app.createdAt) }}</p>
@@ -127,7 +139,7 @@ type Tab = 'postulaciones' | 'mensajes' | 'alertas' | 'perfil';
                   <div class="list">
                     @for (c of chats(); track c.app.id) {
                       <button class="conv" [class.on]="chatId() === c.app.id" (click)="chatId.set(c.app.id)" [attr.aria-pressed]="chatId() === c.app.id">
-                        @if (c.vac) { <app-avatar class="sm" [name]="c.vac.companyName" /> }
+                        @if (c.vac) { <app-avatar class="sm" [name]="c.vac.companyName" [src]="c.vac.companyAvatar" /> }
                         <span class="conv-t"><b>{{ c.vac?.companyName }}</b><span class="xs muted">{{ c.vac?.title }}</span></span>
                       </button>
                     }
@@ -246,6 +258,7 @@ export class CandidatePanel {
   label = STATUS_LABEL;
   order = STATUS_ORDER;
   threshold = CONFIG.atsThreshold;
+  cvUrl = CONFIG.cvBuilderUrl;
   proPrice = this.store.proPrice;
   tone = scoreTone;
   toneLabel = TONE_LABEL;

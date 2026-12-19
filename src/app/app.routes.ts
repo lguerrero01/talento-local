@@ -23,6 +23,8 @@ export const routes: Routes = [
   { path: 'planes', loadComponent: () => import('./pages/plans').then((m) => m.Plans), title: 'Planes · Talento Local' },
   { path: 'entrar', loadComponent: () => import('./pages/auth').then((m) => m.Auth), data: { mode: 'login' }, title: 'Entrar · Talento Local' },
   { path: 'registro', loadComponent: () => import('./pages/auth').then((m) => m.Auth), data: { mode: 'register' }, title: 'Crear cuenta · Talento Local' },
+  { path: 'recuperar', loadComponent: () => import('./pages/auth').then((m) => m.Auth), data: { mode: 'forgot' }, title: 'Recuperar contraseña · Talento Local' },
+  { path: 'restablecer', loadComponent: () => import('./pages/auth').then((m) => m.Auth), data: { mode: 'reset' }, title: 'Nueva contraseña · Talento Local' },
   { path: 'perfil', canActivate: [role('candidato')], loadComponent: () => import('./pages/onboarding').then((m) => m.Onboarding), title: 'Tu perfil · Talento Local' },
   { path: 'panel', canActivate: [role('candidato')], loadComponent: () => import('./pages/candidate-panel').then((m) => m.CandidatePanel), title: 'Mi panel · Talento Local' },
   { path: 'empresa', canActivate: [role('empresa')], loadComponent: () => import('./pages/company-panel').then((m) => m.CompanyPanel), title: 'Empresa · Talento Local' },

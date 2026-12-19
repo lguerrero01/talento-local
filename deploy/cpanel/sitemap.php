@@ -10,7 +10,8 @@ foreach ($places['cities'] as $c) $urls[] = "$site/trabajo/" . slug($c);
 $vacancies = sb('vacancies?select=id,city,area&order=created_at.desc');
 $combos = [];
 foreach ($vacancies as $v) {
-  $combos["$site/trabajo/" . slug($v['city']) . '/' . slug($v['area'])] = true;
+  // Solo las ciudades de la lista tienen ruta /trabajo/ (las de otros países van por /empleos?city=).
+  if (in_array($v['city'], $places['cities'], true)) $combos["$site/trabajo/" . slug($v['city']) . '/' . slug($v['area'])] = true;
   $urls[] = "$site/empleos/$v[id]";
 }
 $urls = array_merge($urls, array_keys($combos));

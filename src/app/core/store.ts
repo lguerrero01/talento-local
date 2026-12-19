@@ -1,6 +1,6 @@
 import { Injectable, computed, signal } from '@angular/core';
 import { RealtimeChannel, createClient } from '@supabase/supabase-js';
-import { CANDIDATE_PLANS, COMPANY_PLANS, CONFIG, HOME_BY_ROLE, PlanKey } from './config';
+import { CANDIDATE_PLANS, COMPANY_PLANS, CONFIG, DEFAULT_COUNTRY, HOME_BY_ROLE, PlanKey } from './config';
 import {
   AppNotification, AppStatus, Application, AtsResult, CandidatePlan, CandidateProfile, CompanyInfo, CompanyPlan, Db,
   Message, Payment, Role, User, Vacancy,
@@ -27,6 +27,10 @@ function guestScans(): number {
   }
 }
 
+/** Datos de negocio que el admin edita (tabla settings); arrancan con los de config.ts. */
+export type Settings = { pagoMovil: typeof CONFIG.pagoMovil; whatsapp: string; tasaBcv: number };
+const DEFAULT_SETTINGS: Settings = { pagoMovil: CONFIG.pagoMovil, whatsapp: CONFIG.whatsapp, tasaBcv: CONFIG.tasaBcv };
+
 export type PlanTable = { candidate: typeof CANDIDATE_PLANS; company: typeof COMPANY_PLANS };
 const lim = (v: number | null) => (v == null ? Infinity : v);
 /** Filas de la tabla plans sobre los valores por defecto de config.ts. */
@@ -48,15 +52,16 @@ export function toPlans(rows: any[]): PlanTable {
 // effective_plan lo calcula la base (plan vencido → gratis de su rol).
 const toUser = (r: any): User => ({
   id: r.id, name: r.name, email: r.email, phone: r.phone, role: r.role, plan: r.effective_plan,
-  planUntil: r.plan_until ?? undefined, createdAt: r.created_at, profile: r.profile ?? undefined,
+  planUntil: r.plan_until ?? undefined, createdAt: r.created_at, profile: r.profile ?? undefined, avatarUrl: r.avatar_url ?? undefined,
   company: r.company ?? undefined, atsScans: r.ats_scans, ats: r.ats ?? undefined,
 });
 const toCompany = (r: any): User => ({
   id: r.id, name: r.company?.name ?? '', email: '', phone: '', role: 'empresa', plan: r.plan, createdAt: '',
-  company: r.company ?? undefined, atsScans: 0,
+  company: r.company ?? undefined, atsScans: 0, avatarUrl: r.avatar_url ?? undefined,
 });
 const toVacancy = (r: any): Vacancy => ({
-  id: r.id, companyId: r.company_id ?? '', companyName: r.company_name, title: r.title, city: r.city, area: r.area,
+  id: r.id, companyId: r.company_id ?? '', companyName: r.company_name, title: r.title, country: r.country ?? DEFAULT_COUNTRY,
+  region: r.region ?? undefined, city: r.city, area: r.area,
   modality: r.modality, salaryMin: r.salary_min ?? undefined, salaryMax: r.salary_max ?? undefined, description: r.description,
   requirements: r.requirements, questions: r.questions, createdAt: r.created_at, expiresAt: r.expires_at,
   featured: r.featured, active: r.active,
@@ -79,6 +84,8 @@ const ERRORS: Record<string, string> = {
   invalid_credentials: 'Correo o contraseña incorrectos.',
   user_already_exists: 'Ese correo ya tiene una cuenta.',
   weak_password: 'La contraseña debe tener al menos 6 caracteres.',
+  same_password: 'La contraseña nueva debe ser distinta de la anterior.',
+  captcha_failed: 'No pudimos verificar que eres humano. Marca la casilla de nuevo.',
   over_request_rate_limit: 'Demasiados intentos. Espera un momento e intenta de nuevo.',
   over_email_send_rate_limit: 'Demasiados intentos. Espera un momento e intenta de nuevo.',
   '23505': 'Ya te postulaste a esta vacante.', // única postulación por vacante
@@ -106,6 +113,7 @@ export class Store {
   /** Precios y límites vigentes (tabla plans); arranca con los valores de config.ts. */
   readonly plans = signal<PlanTable>({ candidate: CANDIDATE_PLANS, company: COMPANY_PLANS });
   readonly proPrice = computed(() => this.plans().candidate.pro.price);
+  readonly settings = signal<Settings>(DEFAULT_SETTINGS);
   /** Postulaciones totales por vacante propia, incluidas las que el plan oculta. */
   readonly vacancyTotals = signal(new Map<string, number>());
   private refreshTimer?: ReturnType<typeof setTimeout>;
@@ -135,6 +143,13 @@ export class Store {
   constructor() {
     this.ready = this.sb.auth.getSession().then(({ data }) => this.setSession(data.session?.user.id ?? null));
     this.sb.auth.onAuthStateChange((_event, session) => void this.setSession(session?.user.id ?? null));
+    void this.loadSettings();
+  }
+
+  /** Datos de cobro: cambian muy rara vez, se leen una vez por visita (y al guardarlos). */
+  private async loadSettings() {
+    const { data } = await this.sb.from('settings').select('key, value');
+    this.settings.set({ ...DEFAULT_SETTINGS, ...Object.fromEntries((data ?? []).map((r) => [r.key, r.value])) });
   }
 
   /** Única vía para cambiar de sesión: recarga una vez aunque lleguen varios avisos con el mismo usuario. */
@@ -184,11 +199,13 @@ export class Store {
       logged ? all(this.sb.from('payments').select('*'), toPayment) : none,
     ]);
     const known = new Set(profiles.map((p: User) => p.id));
+    const logos = new Map([...companies, ...profiles].map((u) => [u.id, u.avatarUrl]));
     if (plans.length) this.plans.set(toPlans(plans));
     this.vacancyTotals.set(new Map(totals));
     this.db.set({
       users: [...profiles, ...companies.filter((c) => !known.has(c.id))],
-      vacancies, applications, messages, notifications, payments,
+      vacancies: vacancies.map((v) => ({ ...v, companyAvatar: logos.get(v.companyId) })),
+      applications, messages, notifications, payments,
     });
   }
 
@@ -223,8 +240,8 @@ export class Store {
   }
 
   // ---------- Auth ----------
-  async login(email: string, password: string): Promise<string | null> {
-    const { data, error } = await this.sb.auth.signInWithPassword({ email: email.trim(), password });
+  async login(email: string, password: string, captchaToken?: string): Promise<string | null> {
+    const { data, error } = await this.sb.auth.signInWithPassword({ email: email.trim(), password, options: { captchaToken } });
     if (error) return friendly(error);
     await this.setSession(data.user.id);
     return null;
@@ -235,14 +252,19 @@ export class Store {
     await this.setSession(null);
   }
 
-  async register(data: { name: string; email: string; phone: string; password: string; role: Role; company?: Omit<CompanyInfo, 'verified'> }): Promise<string | null> {
+  async register(
+    data: { name: string; email: string; phone: string; password: string; role: Role; company?: Omit<CompanyInfo, 'verified'> },
+    captchaToken?: string,
+  ): Promise<string | null> {
     const { data: res, error } = await this.sb.auth.signUp({
       email: data.email.trim(),
       password: data.password,
       options: {
+        captchaToken,
         data: {
           name: data.name, phone: data.phone, role: data.role,
           company_name: data.company?.name, rif: data.company?.rif, city: data.company?.city,
+          country: data.company?.country, region: data.company?.region,
         },
       },
     });
@@ -250,6 +272,35 @@ export class Store {
     if (!res.session) return 'Revisa tu correo para confirmar la cuenta y luego entra.';
     await this.setSession(res.session.user.id);
     return null;
+  }
+
+  /** Manda el enlace para elegir una contraseña nueva: abre /restablecer con una sesión de recuperación. */
+  async sendPasswordReset(email: string, captchaToken?: string): Promise<string | null> {
+    const redirectTo = new URL('restablecer', document.baseURI).href;
+    const { error } = await this.sb.auth.resetPasswordForEmail(email.trim(), { redirectTo, captchaToken });
+    return error ? friendly(error) : null;
+  }
+
+  /** Solo con sesión: la que abre el enlace del correo o la normal. */
+  async updatePassword(password: string): Promise<string | null> {
+    const { error } = await this.sb.auth.updateUser({ password });
+    return error ? friendly(error) : null;
+  }
+
+  /** Logo de la empresa o foto del candidato, en el bucket público "avatars" (carpeta del usuario). */
+  async uploadAvatar(file: File): Promise<string | null> {
+    if (!/^image\/(png|jpeg|webp)$/.test(file.type)) return 'Sube una imagen PNG, JPG o WebP.';
+    if (file.size > 2 * 1024 * 1024) return 'La imagen debe pesar menos de 2 MB.';
+    const id = this.sessionId()!;
+    // Nombre nuevo en cada subida: la URL cambia y nadie ve la imagen vieja en caché.
+    const path = `${id}/${Date.now()}.${file.type.split('/')[1]}`;
+    const bucket = this.sb.storage.from('avatars');
+    const { error } = await bucket.upload(path, file, { contentType: file.type, cacheControl: '31536000' });
+    if (error) return friendly(error);
+    const old = this.user()?.avatarUrl?.split('/avatars/')[1];
+    const err = await this.write(this.sb.from('profiles').update({ avatar_url: bucket.getPublicUrl(path).data.publicUrl }).eq('id', id));
+    if (!err && old) void bucket.remove([decodeURIComponent(old)]);
+    return err;
   }
 
   saveProfile(profile: CandidateProfile) {
@@ -286,10 +337,11 @@ export class Store {
   });
 
   /** El trigger before_vacancy aplica el límite del plan, la duración y el destacado. */
-  publishVacancy(data: Pick<Vacancy, 'title' | 'city' | 'area' | 'modality' | 'description' | 'requirements' | 'questions' | 'salaryMin' | 'salaryMax'>) {
+  publishVacancy(data: Pick<Vacancy, 'title' | 'country' | 'region' | 'city' | 'area' | 'modality' | 'description' | 'requirements' | 'questions' | 'salaryMin' | 'salaryMax'>) {
     return this.write(
       this.sb.from('vacancies').insert({
-        company_id: this.sessionId(), title: data.title, city: data.city, area: data.area, modality: data.modality,
+        company_id: this.sessionId(), title: data.title, country: data.country, region: data.region || null, city: data.city,
+        area: data.area, modality: data.modality,
         description: data.description, requirements: data.requirements, questions: data.questions,
         salary_min: data.salaryMin ?? null, salary_max: data.salaryMax ?? null,
       }),
@@ -303,6 +355,15 @@ export class Store {
   /** Empresa dueña o admin (moderación). */
   setVacancyActive(id: string, active: boolean) {
     return this.act(this.sb.from('vacancies').update({ active }).eq('id', id), active ? 'Vacante reactivada.' : 'Vacante cerrada.');
+  }
+
+  /** Solo admin (política vacancies_delete). Borra también sus postulaciones y mensajes. */
+  deleteVacancies(ids: string[]): Promise<string | null> {
+    const s = ids.length === 1 ? '' : 's';
+    // Sin la política de borrado, RLS no da error: simplemente no borra nada.
+    const op = this.sb.from('vacancies').delete().in('id', ids).select('id')
+      .then(({ data, error }) => ({ error: error ?? (data?.length ? null : { message: 'No se borró ninguna vacante.' }) }));
+    return this.act(op, `${ids.length} vacante${s} borrada${s}.`);
   }
 
   /** Solo admin: protect_profile impide que la empresa se verifique sola. */
@@ -431,9 +492,74 @@ export class Store {
     window.open(data.signedUrl, '_blank', 'noopener');
   }
 
+  // ---------- Avisos push ----------
+  /** unsupported: el navegador no puede (iPhone fuera de la app instalada, por ejemplo). */
+  readonly pushState = signal<'unsupported' | 'off' | 'on' | 'denied'>(
+    'PushManager' in window && 'serviceWorker' in navigator ? 'off' : 'unsupported',
+  );
+
+  /** Mira si este navegador ya está suscrito (al abrir el panel). */
+  async checkPush() {
+    if (this.pushState() === 'unsupported') return;
+    if (Notification.permission === 'denied') return this.pushState.set('denied');
+    const reg = await navigator.serviceWorker.ready;
+    this.pushState.set((await reg.pushManager.getSubscription()) ? 'on' : 'off');
+  }
+
+  /** Pide permiso, suscribe este navegador y guarda la suscripción para la Edge Function send-push. */
+  async enablePush(): Promise<string | null> {
+    if (this.pushState() === 'unsupported') return 'Tu navegador no admite avisos. En iPhone, primero agrega la app a la pantalla de inicio.';
+    if ((await Notification.requestPermission()) !== 'granted') {
+      this.pushState.set('denied');
+      return 'Bloqueaste los avisos. Actívalos en los permisos del sitio de tu navegador.';
+    }
+    try {
+      // La clave pública VAPID la da send-push (la genera ella misma la primera vez).
+      const [reg, { data: key }] = await Promise.all([
+        navigator.serviceWorker.ready,
+        this.sb.functions.invoke<{ publicKey: string }>('send-push', { method: 'GET' }),
+      ]);
+      if (!key?.publicKey) return 'Los avisos todavía no están disponibles. Intenta más tarde.';
+      const sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: key.publicKey });
+      const { endpoint, keys } = sub.toJSON();
+      const { error } = await this.sb.rpc('save_push_subscription', { sub_endpoint: endpoint, sub_p256dh: keys?.['p256dh'], sub_auth: keys?.['auth'] });
+      if (error) {
+        await sub.unsubscribe();
+        return friendly(error);
+      }
+      this.pushState.set('on');
+      return null;
+    } catch {
+      return 'No se pudieron activar los avisos en este navegador.';
+    }
+  }
+
+  async disablePush() {
+    const sub = await (await navigator.serviceWorker.ready).pushManager.getSubscription();
+    if (sub) {
+      await this.sb.from('push_subscriptions').delete().eq('endpoint', sub.endpoint);
+      await sub.unsubscribe();
+    }
+    this.pushState.set('off');
+  }
+
   // ---------- Pagos ----------
   bs(usd: number) {
-    return Math.round(usd * CONFIG.tasaBcv * 100) / 100;
+    return Math.round(usd * this.settings().tasaBcv * 100) / 100;
+  }
+
+  /** Solo admin (política settings_write). */
+  async saveSettings(s: Settings) {
+    const rows = Object.entries(s).map(([key, value]) => ({ key, value }));
+    // Settings no vive en db: no hace falta recargar todo.
+    const { error } = await this.sb.from('settings').upsert(rows);
+    const err = error ? friendly(error) : null;
+    if (err) this.notify(err, 'error');
+    else {
+      this.settings.set(s);
+      this.notify('Datos guardados.');
+    }
+    return err;
   }
 
   requestPayment(p: Pick<Payment, 'plan' | 'months' | 'amountUsd' | 'reference' | 'phone'>) {

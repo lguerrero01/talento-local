@@ -1,22 +1,25 @@
 import { Component, computed, inject, signal } from '@angular/core';
 import { FormsModule, NgForm } from '@angular/forms';
 import { RouterLink } from '@angular/router';
-import { AREA_NAMES, CITIES, MODALITIES } from '../core/config';
+import { AREA_NAMES, MODALITIES, sortEs } from '../core/config';
 import { Store } from '../core/store';
 import { Icon } from '../shared/icon';
+import { AvatarUpload } from '../shared/avatar-upload';
+import { PushToggle } from '../shared/push-toggle';
+import { PlaceFields } from '../shared/place-fields';
 import { Avatar, EmptyState, scoreTone, timeAgo, timeLeft } from '../shared/ui';
 
 type Tab = 'vacantes' | 'publicar' | 'talento';
 
 @Component({
   selector: 'app-company-panel',
-  imports: [FormsModule, RouterLink, Icon, Avatar, EmptyState],
+  imports: [FormsModule, RouterLink, Icon, Avatar, AvatarUpload, EmptyState, PlaceFields, PushToggle],
   template: `
     @let u = store.user()!;
     <div class="container">
       <div class="page-head hello">
         <div class="who">
-          <app-avatar class="lg" [name]="u.company?.name || u.name" />
+          <app-avatar-upload [name]="u.company?.name || u.name" label="Cambiar logo de la empresa" />
           <div class="grow">
             <h1>{{ u.company?.name }}
               @if (u.company?.verified) { <span class="chip chip-green"><app-icon name="shield" [size]="14" /> Verificada</span> }
@@ -33,6 +36,8 @@ type Tab = 'vacantes' | 'publicar' | 'talento';
       @if (store.myPendingPayment()) {
         <div class="alert alert-info small rise"><app-icon name="clock" [size]="18" /> Tu Pago Móvil está en verificación.</div>
       }
+
+      <app-push-toggle text="Te avisamos al instante cuando un candidato te escriba por el chat." />
 
       <div class="kpis">
         <div class="card kpi rise">
@@ -110,13 +115,8 @@ type Tab = 'vacantes' | 'publicar' | 'talento';
                     <label for="title">Cargo</label>
                     <input id="title" class="input" name="title" ngModel required placeholder="Ej. Cajero(a) turno mañana" />
                   </div>
-                  <div class="grid-3">
-                    <div class="field">
-                      <label for="city">Ciudad</label>
-                      <select id="city" class="select" name="city" [ngModel]="u.company?.city" required>
-                        @for (c of cities; track c) { <option [value]="c">{{ c }}</option> }
-                      </select>
-                    </div>
+                  <app-place-fields [value]="u.company" />
+                  <div class="grid-2">
                     <div class="field">
                       <label for="area">Área</label>
                       <select id="area" class="select" name="area" ngModel required>
@@ -172,7 +172,7 @@ type Tab = 'vacantes' | 'publicar' | 'talento';
                 <div class="card filters">
                   <select class="select" [ngModel]="tCity()" (ngModelChange)="tCity.set($event)" aria-label="Ciudad">
                     <option value="">Todas las ciudades</option>
-                    @for (c of cities; track c) { <option [value]="c">{{ c }}</option> }
+                    @for (c of talentCities(); track c) { <option [value]="c">{{ c }}</option> }
                   </select>
                   <select class="select" [ngModel]="tArea()" (ngModelChange)="tArea.set($event)" aria-label="Área">
                     <option value="">Todas las áreas</option>
@@ -182,7 +182,7 @@ type Tab = 'vacantes' | 'publicar' | 'talento';
                 @for (c of talent(); track c.id; let i = $index) {
                   <div class="card person rise" [style.--i]="i">
                     <div class="p-who">
-                      <app-avatar class="round" [name]="c.name" />
+                      <app-avatar class="round" [name]="c.name" [src]="c.avatarUrl" />
                       <div class="grow">
                         <b>{{ c.name }}</b> @if (c.plan === 'pro') { <span class="chip chip-pro"><app-icon name="star" [size]="12" /> Destacado</span> }
                         <p class="small muted mb-0">{{ c.profile?.city }} · {{ c.profile?.area }} · {{ c.profile?.years }} {{ c.profile?.years === 1 ? 'año' : 'años' }}</p>
@@ -250,7 +250,6 @@ type Tab = 'vacantes' | 'publicar' | 'talento';
 })
 export class CompanyPanel {
   store = inject(Store);
-  cities = CITIES;
   areas = AREA_NAMES;
   modalities = MODALITIES;
   timeAgo = timeAgo;
@@ -286,6 +285,10 @@ export class CompanyPanel {
     return t;
   });
   talent = computed(() => this.store.searchCandidates(this.tCity(), this.tArea()));
+  /** Ciudades donde hay candidatos, de cualquier país. */
+  talentCities = computed(() =>
+    sortEs(new Set(this.store.db().users.flatMap((u) => (u.role === 'candidato' && u.profile?.city ? [u.profile.city] : [])))),
+  );
 
   lines(s: string) {
     return (s ?? '').split('\n').map((x) => x.trim()).filter(Boolean);
@@ -300,7 +303,7 @@ export class CompanyPanel {
     const v = f.value;
     this.busy.set(true);
     const err = await this.store.publishVacancy({
-      title: v.title, city: v.city, area: v.area, modality: v.modality, description: v.description,
+      title: v.title, country: v.country, region: v.region, city: v.city.trim(), area: v.area, modality: v.modality, description: v.description,
       salaryMin: v.salaryMin || undefined, salaryMax: v.salaryMax || undefined,
       requirements: this.lines(v.requirements), questions: this.lines(v.questions),
     });

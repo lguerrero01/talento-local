@@ -1,0 +1,16 @@
+{
+  "name": "Empleate Digital · Talento Local",
+  "short_name": "Empleate",
+  "description": "Empleos en tu ciudad y auditor ATS gratis para tu CV.",
+  "lang": "es",
+  "start_url": "/?app=1",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#ffffff",
+  "theme_color": "#1d3582",
+  "icons": [
+    { "src": "icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

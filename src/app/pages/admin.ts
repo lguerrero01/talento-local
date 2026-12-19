@@ -1,11 +1,12 @@
-import { Component, computed, inject } from '@angular/core';
+import { Component, computed, inject, linkedSignal, signal } from '@angular/core';
+import { FormsModule, NgForm } from '@angular/forms';
 import { Store } from '../core/store';
 import { Icon } from '../shared/icon';
 import { Avatar, EmptyState, bsFmt, dateTime } from '../shared/ui';
 
 @Component({
   selector: 'app-admin',
-  imports: [Icon, Avatar, EmptyState],
+  imports: [FormsModule, Icon, Avatar, EmptyState],
   template: `
     <div class="container">
       <div class="page-head">
@@ -59,6 +60,26 @@ import { Avatar, EmptyState, bsFmt, dateTime } from '../shared/ui';
         }
       </div>
 
+      <h2 class="h">Datos de cobro</h2>
+      <form class="card grid-3 settings" #sf="ngForm" (ngSubmit)="saveSettings(sf)">
+        @let st = store.settings();
+        <p class="small muted mb-0 full">Se muestran en la pantalla de Pago Móvil. El WhatsApp recibe los pagos reportados por chat y las consultas del auditor ATS.</p>
+        <div class="field"><label for="s-banco">Banco</label><input id="s-banco" class="input" name="banco" [ngModel]="st.pagoMovil.banco" required placeholder="Banco de Venezuela (0102)" /></div>
+        <div class="field"><label for="s-rif">RIF / Cédula</label><input id="s-rif" class="input" name="rif" [ngModel]="st.pagoMovil.rif" required /></div>
+        <div class="field"><label for="s-tel">Teléfono Pago Móvil</label><input id="s-tel" class="input" type="tel" name="telefono" [ngModel]="st.pagoMovil.telefono" required /></div>
+        <div class="field"><label for="s-tit">Titular</label><input id="s-tit" class="input" name="titular" [ngModel]="st.pagoMovil.titular" required /></div>
+        <div class="field">
+          <label for="s-wa">WhatsApp</label>
+          <input id="s-wa" class="input" type="tel" name="whatsapp" [ngModel]="st.whatsapp" required pattern="[0-9]{10,15}" inputmode="numeric" placeholder="584121234567" />
+          <span class="hint">Formato internacional, solo números, sin +.</span>
+        </div>
+        <div class="field">
+          <label for="s-bcv">Tasa BCV (Bs por USD)</label>
+          <input id="s-bcv" class="input" type="number" step="0.01" min="0.01" name="tasaBcv" [ngModel]="st.tasaBcv" required />
+        </div>
+        <div class="full row"><button class="btn btn-primary" type="submit" [class.loading]="savingSettings()" [disabled]="savingSettings()"><app-icon name="check" [size]="16" /> Guardar datos</button></div>
+      </form>
+
       <h2 class="h">Historial</h2>
       <div class="card table-wrap">
         <table>
@@ -106,13 +127,27 @@ import { Avatar, EmptyState, bsFmt, dateTime } from '../shared/ui';
         </table>
       </div>
 
-      <h2 class="h">Vacantes</h2>
+      <div class="sec-head h">
+        <h2 class="mb-0">Vacantes</h2>
+        @if (selected().size; as n) {
+          <span class="chip">{{ n }} seleccionada{{ n > 1 ? 's' : '' }}</span>
+          @if (confirming()) {
+            <button class="btn btn-danger btn-sm" (click)="deleteSelected()" [class.loading]="deleting()" [disabled]="deleting()"><app-icon name="alert" [size]="16" /> Sí, borrar {{ n }} para siempre</button>
+            <button class="btn btn-ghost btn-sm" (click)="confirming.set(false)">Cancelar</button>
+          } @else {
+            <button class="btn btn-danger btn-sm" (click)="confirming.set(true)"><app-icon name="x" [size]="16" /> Borrar seleccionadas</button>
+          }
+        }
+      </div>
       <div class="card table-wrap">
         <table>
-          <thead><tr><th scope="col">Vacante</th><th scope="col">Ciudad</th><th scope="col">Publicada</th><th scope="col">Estado</th><th scope="col">Moderar</th></tr></thead>
+          <thead><tr>
+            <th scope="col" class="ck"><input type="checkbox" aria-label="Seleccionar todas" [checked]="allSelected()" [indeterminate]="selected().size > 0 && !allSelected()" (change)="toggleAll()" /></th>
+            <th scope="col">Vacante</th><th scope="col">Ciudad</th><th scope="col">Publicada</th><th scope="col">Estado</th><th scope="col">Moderar</th></tr></thead>
           <tbody>
             @for (v of vacancies(); track v.id) {
-              <tr>
+              <tr [class.sel]="selected().has(v.id)">
+                <td class="ck"><input type="checkbox" [attr.aria-label]="'Seleccionar ' + v.title" [checked]="selected().has(v.id)" (change)="toggle(v.id)" /></td>
                 <td><b>{{ v.title }}</b><span class="xs muted block">{{ v.companyName }}</span></td>
                 <td>{{ v.city }}</td>
                 <td>{{ dateTime(v.createdAt) }}</td>
@@ -126,7 +161,7 @@ import { Avatar, EmptyState, bsFmt, dateTime } from '../shared/ui';
                 </td>
               </tr>
             } @empty {
-              <tr><td colspan="5" class="muted center empty-row">Sin vacantes.</td></tr>
+              <tr><td colspan="6" class="muted center empty-row">Sin vacantes.</td></tr>
             }
           </tbody>
         </table>
@@ -157,6 +192,12 @@ import { Avatar, EmptyState, bsFmt, dateTime } from '../shared/ui';
     .num { text-align: right; font-variant-numeric: tabular-nums; }
     td .sk-line { width: 80%; }
     .empty-row { padding: 32px 16px; }
+    .settings { padding: 20px; }
+    .settings .full { grid-column: 1 / -1; }
+    .sec-head.h { flex-wrap: wrap; }
+    .ck { width: 44px; padding-right: 0; }
+    .ck input { width: 20px; height: 20px; cursor: pointer; accent-color: var(--primary); }
+    tr.sel { background: var(--tint); }
   `,
 })
 export class Admin {
@@ -182,6 +223,40 @@ export class Admin {
       .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
       .map((v) => ({ ...v, state: !v.active ? 'Cerrada' : Date.parse(v.expiresAt) <= now ? 'Vencida' : 'Activa' }));
   });
+
+  savingSettings = signal(false);
+
+  async saveSettings(f: NgForm) {
+    if (f.invalid) return this.store.notify('Revisa los datos: todos son obligatorios y el WhatsApp va solo con números.', 'error');
+    const { whatsapp, tasaBcv, ...pagoMovil } = f.value;
+    this.savingSettings.set(true);
+    await this.store.saveSettings({ pagoMovil, whatsapp, tasaBcv: Number(tasaBcv) });
+    this.savingSettings.set(false);
+  }
+
+  selected = signal(new Set<string>());
+  /** Se apaga solo al cambiar la selección. */
+  confirming = linkedSignal({ source: this.selected, computation: () => false });
+  deleting = signal(false);
+  allSelected = computed(() => this.vacancies().length > 0 && this.selected().size === this.vacancies().length);
+
+  toggle(id: string) {
+    const s = new Set(this.selected());
+    s.has(id) ? s.delete(id) : s.add(id);
+    this.selected.set(s);
+  }
+
+  toggleAll() {
+    this.selected.set(new Set(this.allSelected() ? [] : this.vacancies().map((v) => v.id)));
+  }
+
+  async deleteSelected() {
+    this.deleting.set(true);
+    const err = await this.store.deleteVacancies([...this.selected()]);
+    this.deleting.set(false);
+    this.confirming.set(false);
+    if (!err) this.selected.set(new Set());
+  }
 
   kpis = computed(() => {
     const db = this.store.db();

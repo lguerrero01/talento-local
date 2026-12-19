@@ -19,7 +19,28 @@ Quien se registre con el correo de admin definido en el trigger `handle_new_user
 
 ## Configuración
 
-Los datos de negocio (WhatsApp, tasa BCV, datos de Pago Móvil, precios y límites de cada plan) están en `src/app/core/config.ts`.
+Los datos de Pago Móvil, el WhatsApp y la tasa BCV los edita el admin en su panel ("Datos de cobro", tabla `settings`). Los de `src/app/core/config.ts` son solo los iniciales.
+
+### Recuperar contraseña
+
+En Supabase → Authentication → URL Configuration, agregar `https://empleatedigital.com/restablecer` (y `http://localhost:4200/restablecer` para desarrollo) a Redirect URLs. El correo trae un enlace que abre esa página para elegir una contraseña nueva.
+
+### Verificación de humano (Cloudflare Turnstile)
+
+1. Crear un widget en Cloudflare → Turnstile para `empleatedigital.com` (y `localhost`).
+2. Poner la site key en `turnstileSiteKey` de `config.ts`.
+3. En Supabase → Authentication → Attack Protection, activar CAPTCHA con Turnstile y pegar la secret key.
+
+Sin site key, la app no muestra la verificación. Hacer los pasos 2 y 3 juntos: con solo uno, el login falla.
+
+### Avisos push (app instalable)
+
+La web se instala como app (manifest + `public/sw.js`). Cada aviso de la tabla `notifications` (vacantes de la zona y el perfil, cambios de estado, mensajes) sale como push a los dispositivos que lo activaron en su panel.
+
+1. Correr `supabase/schema.sql`. Crea `push_subscriptions`, el secreto `push_secret` en Vault, el trigger y el cron que cada 10 min manda las alertas con demora.
+2. Crear la Edge Function `send-push` con el código de `supabase/functions/send-push/index.ts`, con **Verify JWT apagado**.
+
+No hay claves que copiar: la función genera sus claves VAPID la primera vez (tabla `push_keys`) y la app le pide la pública.
 
 ## Desarrollo
 

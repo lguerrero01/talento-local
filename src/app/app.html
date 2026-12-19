@@ -1,16 +1,23 @@
+<ng-template #logo>
+  <picture class="brand-logo">
+    <source srcset="logo-white.png" media="(prefers-color-scheme: dark)" />
+    <img src="logo.png" alt="Empleate Digital" width="656" height="116" />
+  </picture>
+</ng-template>
+
 <a class="skip" href="#main" (click)="$event.preventDefault(); main.focus()">Saltar al contenido</a>
 
 <header class="nav" [class.menu-open]="menuOpen()">
   @if (busy()) { <div class="progress" role="progressbar" aria-label="Cargando"></div> }
   <div class="container nav-inner">
-    <a routerLink="/" class="brand" aria-label="Talento Local, inicio" (click)="menuOpen.set(false)">
-      <span class="logo"><app-icon name="pin" [size]="18" /></span>
-      <span>Talento<b>Local</b></span>
+    <a routerLink="/" class="brand" aria-label="Empleate Digital, inicio" (click)="menuOpen.set(false)">
+      <ng-container [ngTemplateOutlet]="logo" />
     </a>
 
     <nav id="menu" class="links" [class.open]="menuOpen()" aria-label="Principal" (click)="menuOpen.set(false)">
       <a routerLink="/empleos" routerLinkActive="active"><app-icon name="briefcase" [size]="18" class="mi" /> Empleos</a>
       <a routerLink="/ats" routerLinkActive="active"><app-icon name="sparkles" [size]="18" class="mi" /> Auditor ATS</a>
+      <a [href]="cvUrl" target="_blank" rel="noopener"><app-icon name="filePlus" [size]="18" class="mi" /> Crear CV</a>
       <a routerLink="/planes" routerLinkActive="active"><app-icon name="star" [size]="18" class="mi" /> Planes</a>
       <span class="sep" aria-hidden="true"></span>
       @if (store.loading()) {
@@ -44,7 +51,9 @@
   <div class="container">
     <div class="footer-grid">
       <div class="about">
-        <div class="brand"><span class="logo"><app-icon name="pin" [size]="18" /></span><span>Talento<b>Local</b></span></div>
+        <div class="brand">
+          <ng-container [ngTemplateOutlet]="logo" />
+        </div>
         <p>Empleo hiperlocal con auditor ATS. Vacantes reales de tu ciudad y un CV que sí pasa los filtros.</p>
         <span class="chip chip-gray"><app-icon name="shield" [size]="14" /> Pago Móvil a tasa BCV</span>
       </div>
@@ -52,6 +61,7 @@
         <p class="fh">Candidatos</p>
         <a routerLink="/empleos">Buscar empleos</a>
         <a routerLink="/ats">Evaluar mi CV</a>
+        <a [href]="cvUrl" target="_blank" rel="noopener">Crear mi CV</a>
         <a routerLink="/planes">Plan Pro</a>
       </nav>
       <nav aria-label="Empresas">

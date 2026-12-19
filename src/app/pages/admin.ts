@@ -1,5 +1,6 @@
 import { Component, computed, inject, linkedSignal, signal } from '@angular/core';
 import { FormsModule, NgForm } from '@angular/forms';
+import { PAY_METHOD_NAMES } from '../core/config';
 import { Store } from '../core/store';
 import { Icon } from '../shared/icon';
 import { Avatar, EmptyState, bsFmt, dateTime } from '../shared/ui';
@@ -45,9 +46,10 @@ import { Avatar, EmptyState, bsFmt, dateTime } from '../shared/ui';
                 </div>
               </div>
               <div class="data">
-                <span><span class="xs muted block">Monto</span><b>{{ bsFmt(p.amountBs) }}</b></span>
+                <span><span class="xs muted block">Medio</span><b>{{ p.methodName }}</b></span>
+                <span><span class="xs muted block">Monto</span><b>{{ p.amount }}</b></span>
                 <span><span class="xs muted block">Referencia</span><b class="mono">{{ p.reference }}</b></span>
-                <span><span class="xs muted block">Teléfono</span><b>{{ p.phone }}</b></span>
+                <span><span class="xs muted block">{{ p.method === 'pagomovil' ? 'Teléfono' : 'Emisor' }}</span><b>{{ p.phone }}</b></span>
               </div>
               <div class="row acts">
                 <button class="btn btn-cta btn-sm" (click)="store.resolvePayment(p.id, true)"><app-icon name="check" [size]="16" /> Aprobar</button>
@@ -55,7 +57,7 @@ import { Avatar, EmptyState, bsFmt, dateTime } from '../shared/ui';
               </div>
             </div>
           } @empty {
-            <app-empty icon="checkCircle" title="No hay pagos pendientes" text="Todo al día. Los nuevos reportes de Pago Móvil aparecerán aquí." />
+            <app-empty icon="checkCircle" title="No hay pagos pendientes" text="Todo al día. Los nuevos pagos reportados aparecerán aquí." />
           }
         }
       </div>
@@ -63,11 +65,25 @@ import { Avatar, EmptyState, bsFmt, dateTime } from '../shared/ui';
       <h2 class="h">Datos de cobro</h2>
       <form class="card grid-3 settings" #sf="ngForm" (ngSubmit)="saveSettings(sf)">
         @let st = store.settings();
-        <p class="small muted mb-0 full">Se muestran en la pantalla de Pago Móvil. El WhatsApp recibe los pagos reportados por chat y las consultas del auditor ATS.</p>
-        <div class="field"><label for="s-banco">Banco</label><input id="s-banco" class="input" name="banco" [ngModel]="st.pagoMovil.banco" required placeholder="Banco de Venezuela (0102)" /></div>
-        <div class="field"><label for="s-rif">RIF / Cédula</label><input id="s-rif" class="input" name="rif" [ngModel]="st.pagoMovil.rif" required /></div>
-        <div class="field"><label for="s-tel">Teléfono Pago Móvil</label><input id="s-tel" class="input" type="tel" name="telefono" [ngModel]="st.pagoMovil.telefono" required /></div>
-        <div class="field"><label for="s-tit">Titular</label><input id="s-tit" class="input" name="titular" [ngModel]="st.pagoMovil.titular" required /></div>
+        <p class="small muted mb-0 full">Se muestran en la pantalla de pago. El WhatsApp recibe los pagos reportados por chat y las consultas del auditor ATS.</p>
+        <ng-container ngModelGroup="pagoMovil">
+          <h3 class="full sub">Pago Móvil</h3>
+          <div class="field"><label for="s-banco">Banco</label><input id="s-banco" class="input" name="banco" [ngModel]="st.pagoMovil.banco" required placeholder="Banco de Venezuela (0102)" /></div>
+          <div class="field"><label for="s-rif">RIF / Cédula</label><input id="s-rif" class="input" name="rif" [ngModel]="st.pagoMovil.rif" required /></div>
+          <div class="field"><label for="s-tel">Teléfono Pago Móvil</label><input id="s-tel" class="input" type="tel" name="telefono" [ngModel]="st.pagoMovil.telefono" required /></div>
+          <div class="field"><label for="s-tit">Titular</label><input id="s-tit" class="input" name="titular" [ngModel]="st.pagoMovil.titular" required /></div>
+        </ng-container>
+        <ng-container ngModelGroup="zinli">
+          <h3 class="full sub">Zinli <span class="xs muted">(vacío = no se ofrece)</span></h3>
+          <div class="field"><label for="s-zc">Correo Zinli</label><input id="s-zc" class="input" type="email" name="correo" [ngModel]="st.zinli.correo" email /></div>
+          <div class="field"><label for="s-zt">Titular</label><input id="s-zt" class="input" name="titular" [ngModel]="st.zinli.titular" /></div>
+        </ng-container>
+        <ng-container ngModelGroup="binance">
+          <h3 class="full sub">Binance Pay <span class="xs muted">(vacío = no se ofrece)</span></h3>
+          <div class="field"><label for="s-bid">Pay ID</label><input id="s-bid" class="input" name="payId" [ngModel]="st.binance.payId" inputmode="numeric" /></div>
+          <div class="field"><label for="s-bu">Usuario</label><input id="s-bu" class="input" name="usuario" [ngModel]="st.binance.usuario" /></div>
+        </ng-container>
+        <h3 class="full sub">General</h3>
         <div class="field">
           <label for="s-wa">WhatsApp</label>
           <input id="s-wa" class="input" type="tel" name="whatsapp" [ngModel]="st.whatsapp" required pattern="[0-9]{10,15}" inputmode="numeric" placeholder="584121234567" />
@@ -83,18 +99,18 @@ import { Avatar, EmptyState, bsFmt, dateTime } from '../shared/ui';
       <h2 class="h">Historial</h2>
       <div class="card table-wrap">
         <table>
-          <thead><tr><th scope="col">Usuario</th><th scope="col">Plan</th><th scope="col" class="num">Monto</th><th scope="col">Ref.</th><th scope="col">Estado</th></tr></thead>
+          <thead><tr><th scope="col">Usuario</th><th scope="col">Plan</th><th scope="col">Medio</th><th scope="col" class="num">Monto</th><th scope="col">Ref.</th><th scope="col">Estado</th></tr></thead>
           <tbody>
             @if (store.loading()) {
               @for (s of [0, 1, 2]; track s) {
-                <tr aria-hidden="true">@for (c of [0, 1, 2, 3, 4]; track c) { <td><span class="sk sk-line"></span></td> }</tr>
+                <tr aria-hidden="true">@for (c of [0, 1, 2, 3, 4, 5]; track c) { <td><span class="sk sk-line"></span></td> }</tr>
               }
             } @else {
               @for (p of done(); track p.id) {
-                <tr><td>{{ p.user }}</td><td>{{ p.planName }}</td><td class="num">{{ bsFmt(p.amountBs) }}</td><td class="mono">{{ p.reference }}</td>
+                <tr><td>{{ p.user }}</td><td>{{ p.planName }}</td><td>{{ p.methodName }}</td><td class="num">{{ p.amount }}</td><td class="mono">{{ p.reference }}</td>
                   <td><span class="chip" [class.chip-green]="p.status === 'aprobado'" [class.chip-danger]="p.status === 'rechazado'">{{ p.status }}</span></td></tr>
               } @empty {
-                <tr><td colspan="5" class="muted center empty-row">Sin movimientos.</td></tr>
+                <tr><td colspan="6" class="muted center empty-row">Sin movimientos.</td></tr>
               }
             }
           </tbody>
@@ -194,6 +210,7 @@ import { Avatar, EmptyState, bsFmt, dateTime } from '../shared/ui';
     .empty-row { padding: 32px 16px; }
     .settings { padding: 20px; }
     .settings .full { grid-column: 1 / -1; }
+    .settings .sub { margin: 8px 0 -4px; font-size: 1rem; }
     .sec-head.h { flex-wrap: wrap; }
     .ck { width: 44px; padding-right: 0; }
     .ck input { width: 20px; height: 20px; cursor: pointer; accent-color: var(--primary); }
@@ -208,7 +225,10 @@ export class Admin {
   private payments = computed(() => {
     const db = this.store.db();
     return db.payments
-      .map((p) => ({ ...p, user: this.store.userById(p.userId)?.name ?? '—', planName: this.store.planInfo(p.plan)?.name ?? p.plan }))
+      .map((p) => ({
+        ...p, user: this.store.userById(p.userId)?.name ?? '—', planName: this.store.planInfo(p.plan)?.name ?? p.plan,
+        methodName: PAY_METHOD_NAMES[p.method], amount: p.method === 'pagomovil' ? bsFmt(p.amountBs) : `$${p.amountUsd.toFixed(2)}`,
+      }))
       .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
   });
   pending = computed(() => this.payments().filter((p) => p.status === 'pendiente'));
@@ -227,10 +247,10 @@ export class Admin {
   savingSettings = signal(false);
 
   async saveSettings(f: NgForm) {
-    if (f.invalid) return this.store.notify('Revisa los datos: todos son obligatorios y el WhatsApp va solo con números.', 'error');
-    const { whatsapp, tasaBcv, ...pagoMovil } = f.value;
+    if (f.invalid) return this.store.notify('Revisa los datos: los de Pago Móvil son obligatorios, el correo Zinli debe ser válido y el WhatsApp va solo con números.', 'error');
+    const { pagoMovil, zinli, binance, whatsapp, tasaBcv } = f.value;
     this.savingSettings.set(true);
-    await this.store.saveSettings({ pagoMovil, whatsapp, tasaBcv: Number(tasaBcv) });
+    await this.store.saveSettings({ pagoMovil, zinli, binance, whatsapp, tasaBcv: Number(tasaBcv) });
     this.savingSettings.set(false);
   }
 

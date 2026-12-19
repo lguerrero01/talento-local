@@ -1,6 +1,6 @@
 import { Component, computed, inject, signal } from '@angular/core';
 import { ActivatedRoute, RouterLink } from '@angular/router';
-import { PlanKey } from '../core/config';
+import { PAY_METHOD_NAMES, PlanKey } from '../core/config';
 import { PlanTable, Store } from '../core/store';
 import { Icon } from '../shared/icon';
 import { bsFmt } from '../shared/ui';
@@ -33,7 +33,7 @@ const companyCards = ({ company: { emprendedor: emp, pyme, corporativo: corp } }
       <div class="page-head center">
         <p class="eyebrow">Precios</p>
         <h1>Planes simples, en dólares o bolívares</h1>
-        <p class="mx">Paga con Pago Móvil a tasa BCV del día. Trimestral: 3 meses por el precio de 2.</p>
+        <p class="mx">Paga con Pago Móvil a tasa BCV del día{{ usdMethods() ? ', ' + usdMethods() : '' }}. Trimestral: 3 meses por el precio de 2.</p>
         <div class="seg" role="tablist" aria-label="Planes para">
           <button role="tab" [class.on]="audience() === 'candidatos'" [attr.aria-selected]="audience() === 'candidatos'" (click)="audience.set('candidatos')"><app-icon name="user" [size]="18" /> Candidatos</button>
           <button role="tab" [class.on]="audience() === 'empresas'" [attr.aria-selected]="audience() === 'empresas'" (click)="audience.set('empresas')"><app-icon name="building" [size]="18" /> Empresas</button>
@@ -84,10 +84,12 @@ const companyCards = ({ company: { emprendedor: emp, pyme, corporativo: corp } }
           <span class="x-ic green"><app-icon name="phone" /></span>
           <div><b>Pago Móvil (web)</b><p class="small muted mb-0">Transfiere en bolívares, ingresa la referencia y activamos tu plan. Sin tarjeta internacional.</p></div>
         </div>
-        <div class="card row-start reveal">
-          <span class="x-ic gray"><app-icon name="card" /></span>
-          <div><b>Google Play <span class="chip chip-gray">Próximamente</span></b><p class="small muted mb-0">Suscripción automática en dólares desde la app Android. Tu plan es el mismo en la web y en la app.</p></div>
-        </div>
+        @if (usdMethods(); as names) {
+          <div class="card row-start reveal">
+            <span class="x-ic green"><app-icon name="card" /></span>
+            <div><b>{{ names }}</b><p class="small muted mb-0">Paga en dólares, ingresa el número de la operación y activamos tu plan.</p></div>
+          </div>
+        }
       </div>
     </div>
   `,
@@ -124,6 +126,10 @@ const companyCards = ({ company: { emprendedor: emp, pyme, corporativo: corp } }
 })
 export class Plans {
   store = inject(Store);
+  /** Medios en dólares que el admin dejó configurados ("Zinli o Binance Pay"). */
+  usdMethods = computed(() => {
+    return this.store.payMethods().filter((k) => k !== 'pagomovil').map((k) => PAY_METHOD_NAMES[k]).join(' o ');
+  });
   audience = signal<'candidatos' | 'empresas'>(
     inject(ActivatedRoute).snapshot.queryParamMap.get('para') === 'empresas' || this.store.user()?.role === 'empresa' ? 'empresas' : 'candidatos',
   );

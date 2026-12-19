@@ -28,8 +28,18 @@ function guestScans(): number {
 }
 
 /** Datos de negocio que el admin edita (tabla settings); arrancan con los de config.ts. */
-export type Settings = { pagoMovil: typeof CONFIG.pagoMovil; whatsapp: string; tasaBcv: number };
-const DEFAULT_SETTINGS: Settings = { pagoMovil: CONFIG.pagoMovil, whatsapp: CONFIG.whatsapp, tasaBcv: CONFIG.tasaBcv };
+export type Settings = {
+  pagoMovil: typeof CONFIG.pagoMovil;
+  /** Vacíos = ese medio no se ofrece. */
+  zinli: { correo: string; titular: string };
+  binance: { payId: string; usuario: string };
+  whatsapp: string;
+  tasaBcv: number;
+};
+const DEFAULT_SETTINGS: Settings = {
+  pagoMovil: CONFIG.pagoMovil, zinli: { correo: '', titular: '' }, binance: { payId: '', usuario: '' },
+  whatsapp: CONFIG.whatsapp, tasaBcv: CONFIG.tasaBcv,
+};
 
 export type PlanTable = { candidate: typeof CANDIDATE_PLANS; company: typeof COMPANY_PLANS };
 const lim = (v: number | null) => (v == null ? Infinity : v);
@@ -75,7 +85,7 @@ const toNotification = (r: any): AppNotification => ({
   id: r.id, userId: r.user_id, text: r.text, link: r.link, at: r.at, visibleAt: r.visible_at, read: r.read,
 });
 const toPayment = (r: any): Payment => ({
-  id: r.id, userId: r.user_id, plan: r.plan, months: r.months, amountUsd: Number(r.amount_usd), amountBs: Number(r.amount_bs),
+  id: r.id, method: r.method ?? 'pagomovil', userId: r.user_id, plan: r.plan, months: r.months, amountUsd: Number(r.amount_usd), amountBs: Number(r.amount_bs),
   reference: r.reference, phone: r.phone, status: r.status, createdAt: r.created_at,
 });
 
@@ -114,6 +124,11 @@ export class Store {
   readonly plans = signal<PlanTable>({ candidate: CANDIDATE_PLANS, company: COMPANY_PLANS });
   readonly proPrice = computed(() => this.plans().candidate.pro.price);
   readonly settings = signal<Settings>(DEFAULT_SETTINGS);
+  /** Pago Móvil siempre; Zinli y Binance solo si el admin cargó sus datos. */
+  readonly payMethods = computed(() => {
+    const st = this.settings();
+    return (['pagomovil', 'zinli', 'binance'] as const).filter((k) => k === 'pagomovil' || (k === 'zinli' ? st.zinli.correo : st.binance.payId));
+  });
   /** Postulaciones totales por vacante propia, incluidas las que el plan oculta. */
   readonly vacancyTotals = signal(new Map<string, number>());
   private refreshTimer?: ReturnType<typeof setTimeout>;
@@ -562,10 +577,10 @@ export class Store {
     return err;
   }
 
-  requestPayment(p: Pick<Payment, 'plan' | 'months' | 'amountUsd' | 'reference' | 'phone'>) {
+  requestPayment(p: Pick<Payment, 'method' | 'plan' | 'months' | 'amountUsd' | 'reference' | 'phone'>) {
     return this.write(
       this.sb.from('payments').insert({
-        user_id: this.sessionId(), plan: p.plan, months: p.months, amount_usd: p.amountUsd, amount_bs: this.bs(p.amountUsd),
+        user_id: this.sessionId(), method: p.method, plan: p.plan, months: p.months, amount_usd: p.amountUsd, amount_bs: this.bs(p.amountUsd),
         reference: p.reference, phone: p.phone,
       }),
     );

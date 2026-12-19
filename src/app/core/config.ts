@@ -1,4 +1,4 @@
-import type { AppStatus, Role } from './models';
+import type { AppStatus, PayMethod, Role } from './models';
 import places from './places.json';
 import supabase from './supabase.json';
 
@@ -25,6 +25,8 @@ export const CONFIG = {
     titular: 'Talento Local C.A.',
   },
 };
+
+export const PAY_METHOD_NAMES: Record<PayMethod, string> = { pagomovil: 'Pago Móvil', zinli: 'Zinli', binance: 'Binance Pay' };
 
 /** Ciudades y áreas (con sus palabras clave ATS). En JSON porque también las lee deploy/cpanel/index.php. */
 export const CITIES: string[] = places.cities;

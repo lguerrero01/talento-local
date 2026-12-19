@@ -34,7 +34,7 @@ type Tab = 'vacantes' | 'publicar' | 'talento';
       </div>
 
       @if (store.myPendingPayment()) {
-        <div class="alert alert-info small rise"><app-icon name="clock" [size]="18" /> Tu Pago Móvil está en verificación.</div>
+        <div class="alert alert-info small rise"><app-icon name="clock" [size]="18" /> Tu pago está en verificación.</div>
       }
 
       <app-push-toggle text="Te avisamos al instante cuando un candidato te escriba por el chat." />

@@ -33,7 +33,7 @@ type Tab = 'postulaciones' | 'mensajes' | 'alertas' | 'perfil';
       </div>
 
       @if (store.myPendingPayment()) {
-        <div class="alert alert-info small rise"><app-icon name="clock" [size]="18" /> Tu Pago Móvil está en verificación. Activaremos tu plan apenas se confirme.</div>
+        <div class="alert alert-info small rise"><app-icon name="clock" [size]="18" /> Tu pago está en verificación. Activaremos tu plan apenas se confirme.</div>
       }
 
       <app-push-toggle />

@@ -1,10 +1,27 @@
 import { Component, computed, inject, input, signal } from '@angular/core';
 import { FormsModule, NgForm } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
-import { CANDIDATE_PLANS, COMPANY_PLANS, PlanKey, quoteUsd } from '../core/config';
+import { CANDIDATE_PLANS, COMPANY_PLANS, PAY_METHOD_NAMES, PlanKey, quoteUsd } from '../core/config';
+import { PayMethod } from '../core/models';
 import { Store } from '../core/store';
 import { Icon } from '../shared/icon';
 import { EmptyState, bsFmt, waLink } from '../shared/ui';
+
+/** Textos de cada medio de pago. Zinli y Binance cobran en dólares (USDT en Binance). */
+const META: Record<PayMethod, { sub: string; ref: string; pattern: string; refPh: string; from: string; fromType: string; fromPh: string }> = {
+  pagomovil: {
+    sub: 'Bolívares a tasa BCV', ref: 'Últimos 6 dígitos de la referencia', pattern: '[0-9]{4,6}', refPh: '458812',
+    from: 'Teléfono emisor', fromType: 'tel', fromPh: '0412-123-4567',
+  },
+  zinli: {
+    sub: 'Dólares', ref: 'Número de la operación', pattern: '[A-Za-z0-9-]{4,40}', refPh: '8F3K2Q9A',
+    from: 'Correo de tu Zinli', fromType: 'email', fromPh: 'tu@correo.com',
+  },
+  binance: {
+    sub: 'USDT', ref: 'ID de la orden', pattern: '[A-Za-z0-9-]{4,40}', refPh: '284716593021847',
+    from: 'Tu usuario o Pay ID de Binance', fromType: 'text', fromPh: 'Usuario o Pay ID',
+  },
+};
 
 @Component({
   selector: 'app-payment',
@@ -17,9 +34,20 @@ import { EmptyState, bsFmt, waLink } from '../shared/ui';
         <div class="layout">
           <div class="card main rise">
             <div>
-              <p class="eyebrow mb-0">Pago seguro en bolívares</p>
-              <h1>Paga con Pago Móvil</h1>
+              <p class="eyebrow mb-0">Pago seguro</p>
+              <h1>Paga con {{ names[method()] }}</h1>
             </div>
+            @if (store.payMethods().length > 1) {
+              <fieldset>
+                <legend class="label">Medio de pago</legend>
+                <div class="periods methods">
+                  @for (k of store.payMethods(); track k) {
+                    <label class="opt"><input type="radio" name="method" [value]="k" [ngModel]="method()" (ngModelChange)="method.set($event)" />
+                      <span><b>{{ names[k] }}</b><span class="xs muted block">{{ META[k].sub }}</span></span></label>
+                  }
+                </div>
+              </fieldset>
+            }
             <fieldset>
               <legend class="label">Periodo</legend>
               <div class="periods">
@@ -34,30 +62,43 @@ import { EmptyState, bsFmt, waLink } from '../shared/ui';
               <h2 class="step-t"><span class="n">1</span> Transfiere a estos datos</h2>
               <div class="bank">
                 <dl class="data">
-                  <dt>Banco</dt><dd>{{ st.pagoMovil.banco }}</dd>
-                  <dt>RIF</dt><dd class="cp">{{ st.pagoMovil.rif }} <button type="button" class="copy" (click)="copy(st.pagoMovil.rif, 'RIF')" aria-label="Copiar RIF"><app-icon name="copy" [size]="16" /></button></dd>
-                  <dt>Teléfono</dt><dd class="cp">{{ st.pagoMovil.telefono }} <button type="button" class="copy" (click)="copy(digits(st.pagoMovil.telefono), 'Teléfono')" aria-label="Copiar teléfono"><app-icon name="copy" [size]="16" /></button></dd>
-                  <dt>Titular</dt><dd>{{ st.pagoMovil.titular }}</dd>
+                  @switch (method()) {
+                    @case ('zinli') {
+                      <dt>Correo Zinli</dt><dd class="cp">{{ st.zinli.correo }} <button type="button" class="copy" (click)="copy(st.zinli.correo, 'Correo')" aria-label="Copiar correo"><app-icon name="copy" [size]="16" /></button></dd>
+                      <dt>Titular</dt><dd>{{ st.zinli.titular }}</dd>
+                    }
+                    @case ('binance') {
+                      <dt>Pay ID</dt><dd class="cp">{{ st.binance.payId }} <button type="button" class="copy" (click)="copy(st.binance.payId, 'Pay ID')" aria-label="Copiar Pay ID"><app-icon name="copy" [size]="16" /></button></dd>
+                      <dt>Usuario</dt><dd>{{ st.binance.usuario }}</dd>
+                    }
+                    @default {
+                      <dt>Banco</dt><dd>{{ st.pagoMovil.banco }}</dd>
+                      <dt>RIF</dt><dd class="cp">{{ st.pagoMovil.rif }} <button type="button" class="copy" (click)="copy(st.pagoMovil.rif, 'RIF')" aria-label="Copiar RIF"><app-icon name="copy" [size]="16" /></button></dd>
+                      <dt>Teléfono</dt><dd class="cp">{{ st.pagoMovil.telefono }} <button type="button" class="copy" (click)="copy(digits(st.pagoMovil.telefono), 'Teléfono')" aria-label="Copiar teléfono"><app-icon name="copy" [size]="16" /></button></dd>
+                      <dt>Titular</dt><dd>{{ st.pagoMovil.titular }}</dd>
+                    }
+                  }
                 </dl>
                 <div class="amount-box">
-                  <span class="xs">Monto exacto</span>
-                  <b class="amount">{{ bsFmt(bs()) }}</b>
-                  <button type="button" class="btn btn-outline btn-sm" (click)="copy(plainBs(), 'Monto')"><app-icon name="copy" [size]="16" /> Copiar monto</button>
+                  <span class="xs">Monto exacto{{ inBs() ? '' : ' en ' + (method() === 'binance' ? 'USDT' : 'dólares') }}</span>
+                  <b class="amount">{{ total() }}</b>
+                  <button type="button" class="btn btn-outline btn-sm" (click)="copy(plainAmount(), 'Monto')"><app-icon name="copy" [size]="16" /> Copiar monto</button>
                 </div>
-                <p class="xs muted mb-0">Tasa BCV del día: {{ st.tasaBcv }} Bs/USD · equivale a \${{ usd().toFixed(2) }}</p>
+                @if (inBs()) { <p class="xs muted mb-0">Tasa BCV del día: {{ st.tasaBcv }} Bs/USD · equivale a \${{ usd().toFixed(2) }}</p> }
               </div>
             </section>
 
             <form class="step" #f="ngForm" (ngSubmit)="submit(f)">
               <h2 class="step-t"><span class="n">2</span> Reporta tu pago</h2>
               <div class="grid-2">
+                @let mm = m();
                 <div class="field">
-                  <label for="ref">Últimos 6 dígitos de la referencia</label>
-                  <input id="ref" class="input ref" name="reference" ngModel required pattern="[0-9]{4,6}" inputmode="numeric" maxlength="6" placeholder="458812" autocomplete="off" />
+                  <label for="ref">{{ mm.ref }}</label>
+                  <input id="ref" class="input" [class.ref]="inBs()" name="reference" ngModel required [pattern]="mm.pattern" [attr.inputmode]="inBs() ? 'numeric' : 'text'" [maxlength]="inBs() ? 6 : 40" [placeholder]="mm.refPh" autocomplete="off" />
                 </div>
                 <div class="field">
-                  <label for="tel">Teléfono emisor</label>
-                  <input id="tel" class="input" type="tel" name="phone" [ngModel]="store.user()?.phone" required placeholder="0412-123-4567" autocomplete="tel" />
+                  <label for="tel">{{ mm.from }}</label>
+                  <input id="tel" class="input" [type]="mm.fromType" name="phone" [ngModel]="inBs() ? store.user()?.phone : ''" required [placeholder]="mm.fromPh" [attr.autocomplete]="mm.fromType" />
                 </div>
               </div>
               @if (error()) { <p class="error mb-0" role="alert">{{ error() }}</p> }
@@ -68,7 +109,7 @@ import { EmptyState, bsFmt, waLink } from '../shared/ui';
             <div class="wa-alt">
               <span class="or">o</span>
               <a class="btn btn-outline btn-block btn-lg wa" [href]="waPay()" target="_blank" rel="noopener"><app-icon name="send" [size]="18" /> Reportar el pago por WhatsApp</a>
-              <p class="xs muted center mb-0">Abre un chat con el pedido listo: solo adjunta la captura del Pago Móvil.</p>
+              <p class="xs muted center mb-0">Abre un chat con el pedido listo: solo adjunta la captura del pago.</p>
             </div>
           </div>
 
@@ -76,9 +117,9 @@ import { EmptyState, bsFmt, waLink } from '../shared/ui';
             <p class="eyebrow mb-0">Resumen</p>
             <h3>{{ p.name }}</h3>
             <div class="line"><span class="muted">Periodo</span><b>{{ period() }}</b></div>
-            <div class="line"><span class="muted">Total USD</span><b>\${{ usd().toFixed(2) }}</b></div>
+            @if (inBs()) { <div class="line"><span class="muted">Total USD</span><b>\${{ usd().toFixed(2) }}</b></div> }
             <hr class="divider" />
-            <div class="line total"><span>Total Bs.</span><b>{{ bsFmt(bs()) }}</b></div>
+            <div class="line total"><span>Total {{ inBs() ? 'Bs.' : method() === 'binance' ? 'USDT' : 'USD' }}</span><b>{{ total() }}</b></div>
             <p class="xs muted mb-0 note"><app-icon name="shield" [size]="14" /> Tu plan se activa en la web y en la app con el mismo usuario.</p>
           </aside>
         </div>
@@ -98,6 +139,7 @@ import { EmptyState, bsFmt, waLink } from '../shared/ui';
     @media (min-width: 768px) { .main { padding: 32px; } }
     h1 { font-size: clamp(1.625rem, 4vw, 2rem); margin: 4px 0 0; }
     .periods { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+    .methods { grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); }
     .opt { align-items: flex-start; padding: 14px; min-height: 0; line-height: 1.35; }
     .opt input { margin-top: 2px; }
     .save { padding: 1px 8px; margin-left: 2px; }
@@ -134,6 +176,11 @@ export class Payment {
   private router = inject(Router);
   plan = input.required<string>();
   months = signal(1);
+  readonly META = META;
+  readonly names = PAY_METHOD_NAMES;
+  method = signal<PayMethod>('pagomovil');
+  m = computed(() => META[this.method()]);
+  inBs = computed(() => this.method() === 'pagomovil');
   error = signal('');
   busy = signal(false);
 
@@ -148,8 +195,9 @@ export class Payment {
   });
   usd = computed(() => quoteUsd(this.info()?.price ?? 0, Number(this.months())));
   bs = computed(() => this.store.bs(this.usd()));
-  /** Monto para pegar en la app del banco: sin separador de miles, coma decimal. */
-  plainBs = computed(() => this.bs().toFixed(2).replace('.', ','));
+  total = computed(() => (this.inBs() ? bsFmt(this.bs()) : `$${this.usd().toFixed(2)}`));
+  /** Monto para pegar en la app: Bs con coma decimal, dólares con punto; sin separador de miles. */
+  plainAmount = computed(() => (this.inBs() ? this.bs().toFixed(2).replace('.', ',') : this.usd().toFixed(2)));
   digits = (s: string) => s.replace(/\D/g, '');
 
   period = computed(() => (this.months() === 3 ? '3 meses' : '1 mes'));
@@ -158,7 +206,7 @@ export class Payment {
   waPay = computed(() => {
     const lines = [
       `Hola, quiero activar el plan ${this.info()?.name} (${this.period()}) en Talento Local.`,
-      `Pagué ${bsFmt(this.bs())} por Pago Móvil ($${this.usd().toFixed(2)}).`,
+      this.inBs() ? `Pagué ${bsFmt(this.bs())} por Pago Móvil ($${this.usd().toFixed(2)}).` : `Pagué ${this.total()} por ${PAY_METHOD_NAMES[this.method()]}.`,
       `Mi cuenta: ${this.store.user()?.email ?? ''}`,
       'Te envío la captura del pago.',
     ];
@@ -175,10 +223,13 @@ export class Payment {
   }
 
   async submit(f: NgForm) {
-    if (f.invalid) return this.error.set('Ingresa entre 4 y 6 dígitos de la referencia y el teléfono emisor.');
+    if (f.invalid) {
+      const m = this.m();
+      return this.error.set(this.inBs() ? 'Ingresa entre 4 y 6 dígitos de la referencia y el teléfono emisor.' : `Revisa el ${m.ref.toLowerCase()} y el campo "${m.from}".`);
+    }
     this.busy.set(true);
     const err = await this.store.requestPayment({
-      plan: this.plan() as PlanKey, months: Number(this.months()), amountUsd: this.usd(), reference: f.value.reference, phone: f.value.phone,
+      method: this.method(), plan: this.plan() as PlanKey, months: Number(this.months()), amountUsd: this.usd(), reference: f.value.reference, phone: f.value.phone,
     });
     this.busy.set(false);
     if (err) return this.error.set(err);

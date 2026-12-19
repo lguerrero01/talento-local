@@ -29,7 +29,7 @@ export const routes: Routes = [
   { path: 'panel', canActivate: [role('candidato')], loadComponent: () => import('./pages/candidate-panel').then((m) => m.CandidatePanel), title: 'Mi panel · Talento Local' },
   { path: 'empresa', canActivate: [role('empresa')], loadComponent: () => import('./pages/company-panel').then((m) => m.CompanyPanel), title: 'Empresa · Talento Local' },
   { path: 'empresa/vacante/:id', canActivate: [role('empresa')], loadComponent: () => import('./pages/applicants').then((m) => m.Applicants), title: 'Postulantes · Talento Local' },
-  { path: 'pago/:plan', canActivate: [role('candidato', 'empresa')], loadComponent: () => import('./pages/payment').then((m) => m.Payment), title: 'Pago Móvil · Talento Local' },
+  { path: 'pago/:plan', canActivate: [role('candidato', 'empresa')], loadComponent: () => import('./pages/payment').then((m) => m.Payment), title: 'Pagar plan · Talento Local' },
   { path: 'admin', canActivate: [role('admin')], loadComponent: () => import('./pages/admin').then((m) => m.Admin), title: 'Administración · Talento Local' },
   { path: '**', redirectTo: '' },
 ];

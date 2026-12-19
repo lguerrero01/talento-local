@@ -98,8 +98,11 @@ export interface AppNotification {
   read: boolean;
 }
 
+export type PayMethod = 'pagomovil' | 'zinli' | 'binance';
+
 export interface Payment {
   id: string;
+  method: PayMethod;
   userId: string;
   plan: CandidatePlan | CompanyPlan;
   months: number;

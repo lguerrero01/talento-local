@@ -3,7 +3,7 @@ import { RealtimeChannel, createClient } from '@supabase/supabase-js';
 import { CANDIDATE_PLANS, COMPANY_PLANS, CONFIG, DEFAULT_COUNTRY, HOME_BY_ROLE, PlanKey } from './config';
 import {
   AppNotification, AppStatus, Application, AtsResult, CandidatePlan, CandidateProfile, CompanyInfo, CompanyPlan, Db,
-  Message, Payment, Role, User, Vacancy,
+  Message, PayMethod, Payment, Role, User, Vacancy,
 } from './models';
 
 const GUEST_SCANS_KEY = 'tl-guest-scans';
@@ -33,11 +33,14 @@ export type Settings = {
   /** Vacíos = ese medio no se ofrece. */
   zinli: { correo: string; titular: string };
   binance: { payId: string; usuario: string };
+  /** usuario = el de paypal.me (sin el enlace). */
+  paypal: { correo: string; usuario: string };
   whatsapp: string;
   tasaBcv: number;
 };
 const DEFAULT_SETTINGS: Settings = {
   pagoMovil: CONFIG.pagoMovil, zinli: { correo: '', titular: '' }, binance: { payId: '', usuario: '' },
+  paypal: { correo: '', usuario: '' },
   whatsapp: CONFIG.whatsapp, tasaBcv: CONFIG.tasaBcv,
 };
 
@@ -127,7 +130,8 @@ export class Store {
   /** Pago Móvil siempre; Zinli y Binance solo si el admin cargó sus datos. */
   readonly payMethods = computed(() => {
     const st = this.settings();
-    return (['pagomovil', 'zinli', 'binance'] as const).filter((k) => k === 'pagomovil' || (k === 'zinli' ? st.zinli.correo : st.binance.payId));
+    const on: Record<PayMethod, unknown> = { pagomovil: true, zinli: st.zinli.correo, binance: st.binance.payId, paypal: st.paypal.correo || st.paypal.usuario };
+    return (Object.keys(on) as PayMethod[]).filter((k) => on[k]);
   });
   /** Postulaciones totales por vacante propia, incluidas las que el plan oculta. */
   readonly vacancyTotals = signal(new Map<string, number>());

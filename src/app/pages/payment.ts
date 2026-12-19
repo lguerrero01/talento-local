@@ -21,6 +21,10 @@ const META: Record<PayMethod, { sub: string; ref: string; pattern: string; refPh
     sub: 'USDT', ref: 'ID de la orden', pattern: '[A-Za-z0-9-]{4,40}', refPh: '284716593021847',
     from: 'Tu usuario o Pay ID de Binance', fromType: 'text', fromPh: 'Usuario o Pay ID',
   },
+  paypal: {
+    sub: 'Dólares', ref: 'ID de la transacción', pattern: '[A-Za-z0-9-]{4,40}', refPh: '7XK12345AB678901C',
+    from: 'Correo de tu PayPal', fromType: 'email', fromPh: 'tu@correo.com',
+  },
 };
 
 @Component({
@@ -67,6 +71,14 @@ const META: Record<PayMethod, { sub: string; ref: string; pattern: string; refPh
                       <dt>Correo Zinli</dt><dd class="cp">{{ st.zinli.correo }} <button type="button" class="copy" (click)="copy(st.zinli.correo, 'Correo')" aria-label="Copiar correo"><app-icon name="copy" [size]="16" /></button></dd>
                       <dt>Titular</dt><dd>{{ st.zinli.titular }}</dd>
                     }
+                    @case ('paypal') {
+                      @if (st.paypal.correo) {
+                        <dt>Correo PayPal</dt><dd class="cp">{{ st.paypal.correo }} <button type="button" class="copy" (click)="copy(st.paypal.correo, 'Correo')" aria-label="Copiar correo"><app-icon name="copy" [size]="16" /></button></dd>
+                      }
+                      @if (st.paypal.usuario) {
+                        <dt>Enlace</dt><dd><a [href]="paypalLink()" target="_blank" rel="noopener">paypal.me/{{ st.paypal.usuario }}</a></dd>
+                      }
+                    }
                     @case ('binance') {
                       <dt>Pay ID</dt><dd class="cp">{{ st.binance.payId }} <button type="button" class="copy" (click)="copy(st.binance.payId, 'Pay ID')" aria-label="Copiar Pay ID"><app-icon name="copy" [size]="16" /></button></dd>
                       <dt>Usuario</dt><dd>{{ st.binance.usuario }}</dd>
@@ -84,6 +96,10 @@ const META: Record<PayMethod, { sub: string; ref: string; pattern: string; refPh
                   <b class="amount">{{ total() }}</b>
                   <button type="button" class="btn btn-outline btn-sm" (click)="copy(plainAmount(), 'Monto')"><app-icon name="copy" [size]="16" /> Copiar monto</button>
                 </div>
+                @if (method() === 'paypal' && st.paypal.usuario) {
+                  <a class="btn btn-primary btn-block" [href]="paypalLink()" target="_blank" rel="noopener"><app-icon name="card" [size]="18" /> Pagar \${{ usd().toFixed(2) }} en PayPal</a>
+                  <p class="xs muted mb-0">Abre PayPal con el monto listo. Al terminar, copia el ID de la transacción.</p>
+                }
                 @if (inBs()) { <p class="xs muted mb-0">Tasa BCV del día: {{ st.tasaBcv }} Bs/USD · equivale a \${{ usd().toFixed(2) }}</p> }
               </div>
             </section>
@@ -139,7 +155,7 @@ const META: Record<PayMethod, { sub: string; ref: string; pattern: string; refPh
     @media (min-width: 768px) { .main { padding: 32px; } }
     h1 { font-size: clamp(1.625rem, 4vw, 2rem); margin: 4px 0 0; }
     .periods { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
-    .methods { grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); }
+    .methods { grid-template-columns: 1fr 1fr; }
     .opt { align-items: flex-start; padding: 14px; min-height: 0; line-height: 1.35; }
     .opt input { margin-top: 2px; }
     .save { padding: 1px 8px; margin-left: 2px; }
@@ -195,6 +211,8 @@ export class Payment {
   });
   usd = computed(() => quoteUsd(this.info()?.price ?? 0, Number(this.months())));
   bs = computed(() => this.store.bs(this.usd()));
+  /** paypal.me acepta el monto al final: paypal.me/usuario/2.99USD */
+  paypalLink = computed(() => `https://paypal.me/${encodeURIComponent(this.store.settings().paypal.usuario)}/${this.usd().toFixed(2)}USD`);
   total = computed(() => (this.inBs() ? bsFmt(this.bs()) : `$${this.usd().toFixed(2)}`));
   /** Monto para pegar en la app: Bs con coma decimal, dólares con punto; sin separador de miles. */
   plainAmount = computed(() => (this.inBs() ? this.bs().toFixed(2).replace('.', ',') : this.usd().toFixed(2)));

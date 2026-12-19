@@ -98,7 +98,7 @@ export interface AppNotification {
   read: boolean;
 }
 
-export type PayMethod = 'pagomovil' | 'zinli' | 'binance';
+export type PayMethod = 'pagomovil' | 'zinli' | 'binance' | 'paypal';
 
 export interface Payment {
   id: string;

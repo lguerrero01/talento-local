@@ -87,10 +87,10 @@ alter table public.profiles add column if not exists avatar_url text;
 alter table public.profiles drop constraint if exists profiles_avatar_url;
 alter table public.profiles add constraint profiles_avatar_url
   check (avatar_url is null or avatar_url like 'https://%/storage/v1/object/public/avatars/%');
--- Medio de pago: Pago Móvil (referencia de 4-6 dígitos) o Zinli / Binance Pay en USD (ID de la operación).
+-- Medio de pago: Pago Móvil (referencia de 4-6 dígitos) o Zinli / Binance Pay / PayPal en USD (ID de la operación).
 alter table public.payments add column if not exists method text not null default 'pagomovil';
 alter table public.payments drop constraint if exists payments_method_check;
-alter table public.payments add constraint payments_method_check check (method in ('pagomovil', 'zinli', 'binance'));
+alter table public.payments add constraint payments_method_check check (method in ('pagomovil', 'zinli', 'binance', 'paypal'));
 alter table public.payments drop constraint if exists payments_reference_check;
 alter table public.payments add constraint payments_reference_check
   check (reference ~ case method when 'pagomovil' then '^[0-9]{4,6}$' else '^[A-Za-z0-9-]{4,40}$' end);
@@ -572,15 +572,15 @@ create policy cv_files_admin on storage.objects for all to authenticated
   using (bucket_id = 'cv-files' and (select is_admin()))
   with check (bucket_id = 'cv-files' and (select is_admin()));
 
--- ============ Datos de cobro editables (Pago Móvil, Zinli, Binance Pay, WhatsApp, tasa BCV) ============
--- Claves: pagoMovil {banco, rif, telefono, titular}, zinli {correo, titular}, binance {payId, usuario},
--- whatsapp (texto), tasaBcv (número). Sin fila, la app usa sus valores iniciales; Zinli/Binance vacíos = no se ofrecen.
+-- ============ Datos de cobro editables (Pago Móvil, Zinli, Binance Pay, PayPal, WhatsApp, tasa BCV) ============
+-- Claves: pagoMovil {banco, rif, telefono, titular}, zinli {correo, titular}, binance {payId, usuario}, paypal {correo, usuario},
+-- whatsapp (texto), tasaBcv (número). Sin fila, la app usa sus valores iniciales; Zinli/Binance/PayPal vacíos = no se ofrecen.
 create table if not exists public.settings (
   key text primary key,
   value jsonb not null
 );
 alter table public.settings drop constraint if exists settings_key_check;
-alter table public.settings add constraint settings_key_check check (key in ('pagoMovil', 'zinli', 'binance', 'whatsapp', 'tasaBcv'));
+alter table public.settings add constraint settings_key_check check (key in ('pagoMovil', 'zinli', 'binance', 'paypal', 'whatsapp', 'tasaBcv'));
 alter table public.settings enable row level security;
 drop policy if exists settings_select on public.settings;
 create policy settings_select on public.settings for select to anon, authenticated using (true);

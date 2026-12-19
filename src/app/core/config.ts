@@ -26,7 +26,7 @@ export const CONFIG = {
   },
 };
 
-export const PAY_METHOD_NAMES: Record<PayMethod, string> = { pagomovil: 'Pago Móvil', zinli: 'Zinli', binance: 'Binance Pay' };
+export const PAY_METHOD_NAMES: Record<PayMethod, string> = { pagomovil: 'Pago Móvil', zinli: 'Zinli', binance: 'Binance Pay', paypal: 'PayPal' };
 
 /** Ciudades y áreas (con sus palabras clave ATS). En JSON porque también las lee deploy/cpanel/index.php. */
 export const CITIES: string[] = places.cities;

@@ -126,9 +126,10 @@ const companyCards = ({ company: { emprendedor: emp, pyme, corporativo: corp } }
 })
 export class Plans {
   store = inject(Store);
-  /** Medios en dólares que el admin dejó configurados ("Zinli o Binance Pay"). */
+  /** Medios en dólares que el admin dejó configurados ("Zinli, Binance Pay o PayPal"). */
   usdMethods = computed(() => {
-    return this.store.payMethods().filter((k) => k !== 'pagomovil').map((k) => PAY_METHOD_NAMES[k]).join(' o ');
+    const names = this.store.payMethods().filter((k) => k !== 'pagomovil').map((k) => PAY_METHOD_NAMES[k]);
+    return new Intl.ListFormat('es', { type: 'disjunction' }).format(names);
   });
   audience = signal<'candidatos' | 'empresas'>(
     inject(ActivatedRoute).snapshot.queryParamMap.get('para') === 'empresas' || this.store.user()?.role === 'empresa' ? 'empresas' : 'candidatos',

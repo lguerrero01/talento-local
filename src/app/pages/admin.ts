@@ -83,6 +83,15 @@ import { Avatar, EmptyState, bsFmt, dateTime } from '../shared/ui';
           <div class="field"><label for="s-bid">Pay ID</label><input id="s-bid" class="input" name="payId" [ngModel]="st.binance.payId" inputmode="numeric" /></div>
           <div class="field"><label for="s-bu">Usuario</label><input id="s-bu" class="input" name="usuario" [ngModel]="st.binance.usuario" /></div>
         </ng-container>
+        <ng-container ngModelGroup="paypal">
+          <h3 class="full sub">PayPal <span class="xs muted">(vacío = no se ofrece)</span></h3>
+          <div class="field"><label for="s-pc">Correo PayPal</label><input id="s-pc" class="input" type="email" name="correo" [ngModel]="st.paypal.correo" email /></div>
+          <div class="field">
+            <label for="s-pu">Usuario paypal.me</label>
+            <input id="s-pu" class="input" name="usuario" [ngModel]="st.paypal.usuario" pattern="[A-Za-z0-9]{1,20}" placeholder="empleatedigital" />
+            <span class="hint">Solo el usuario: paypal.me/<b>usuario</b>. Abre PayPal con el monto listo.</span>
+          </div>
+        </ng-container>
         <h3 class="full sub">General</h3>
         <div class="field">
           <label for="s-wa">WhatsApp</label>
@@ -247,10 +256,10 @@ export class Admin {
   savingSettings = signal(false);
 
   async saveSettings(f: NgForm) {
-    if (f.invalid) return this.store.notify('Revisa los datos: los de Pago Móvil son obligatorios, el correo Zinli debe ser válido y el WhatsApp va solo con números.', 'error');
-    const { pagoMovil, zinli, binance, whatsapp, tasaBcv } = f.value;
+    if (f.invalid) return this.store.notify('Revisa los datos: los de Pago Móvil son obligatorios, los correos deben ser válidos, el usuario paypal.me va sin enlace y el WhatsApp va solo con números.', 'error');
+    const { pagoMovil, zinli, binance, paypal, whatsapp, tasaBcv } = f.value;
     this.savingSettings.set(true);
-    await this.store.saveSettings({ pagoMovil, zinli, binance, whatsapp, tasaBcv: Number(tasaBcv) });
+    await this.store.saveSettings({ pagoMovil, zinli, binance, paypal, whatsapp, tasaBcv: Number(tasaBcv) });
     this.savingSettings.set(false);
   }
 

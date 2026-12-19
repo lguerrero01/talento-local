@@ -580,7 +580,8 @@ export class Store {
   requestPayment(p: Pick<Payment, 'method' | 'plan' | 'months' | 'amountUsd' | 'reference' | 'phone'>) {
     return this.write(
       this.sb.from('payments').insert({
-        user_id: this.sessionId(), method: p.method, plan: p.plan, months: p.months, amount_usd: p.amountUsd, amount_bs: this.bs(p.amountUsd),
+        // Pago Móvil sin method: la columna tiene ese default (y así funciona aunque la base no esté migrada).
+        user_id: this.sessionId(), ...(p.method !== 'pagomovil' && { method: p.method }), plan: p.plan, months: p.months, amount_usd: p.amountUsd, amount_bs: this.bs(p.amountUsd),
         reference: p.reference, phone: p.phone,
       }),
     );

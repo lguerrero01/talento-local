@@ -7,7 +7,7 @@ import { Chat } from '../shared/chat';
 import { AvatarUpload } from '../shared/avatar-upload';
 import { PushToggle } from '../shared/push-toggle';
 import { Icon } from '../shared/icon';
-import { Avatar, EmptyState, Score, TONE_LABEL, dateTime, scoreTone, timeAgo } from '../shared/ui';
+import { Avatar, CV_LINK, EmptyState, Score, TONE_LABEL, dateTime, scoreTone, timeAgo } from '../shared/ui';
 
 type Tab = 'postulaciones' | 'mensajes' | 'alertas' | 'perfil';
 
@@ -41,7 +41,7 @@ type Tab = 'postulaciones' | 'mensajes' | 'alertas' | 'perfil';
       @if (!u.ats) {
         <div class="card cta-card rise">
           <span class="cta-ic"><app-icon name="filePlus" [size]="20" /></span>
-          <div><b>¿Aún no tienes CV?</b><p class="small muted mb-0">Créalo gratis en minutos con un formato que pasa los filtros ATS.</p></div>
+          <div><b>¿Aún no tienes CV?</b><p class="small muted mb-0">Escríbenos por WhatsApp y te lo hacemos con un formato que pasa los filtros ATS.</p></div>
           <a [href]="cvUrl" target="_blank" rel="noopener" class="btn btn-primary btn-sm"><app-icon name="filePlus" [size]="16" /> Crear mi CV</a>
         </div>
       }
@@ -258,7 +258,7 @@ export class CandidatePanel {
   label = STATUS_LABEL;
   order = STATUS_ORDER;
   threshold = CONFIG.atsThreshold;
-  cvUrl = CONFIG.cvBuilderUrl;
+  cvUrl = CV_LINK;
   proPrice = this.store.proPrice;
   tone = scoreTone;
   toneLabel = TONE_LABEL;

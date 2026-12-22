@@ -95,9 +95,6 @@ const GUEST_CRITERIA = 2;
             <a [href]="whatsapp(r.total)" target="_blank" rel="noopener" class="btn btn-cta">
               <app-icon name="message" [size]="18" /> Optimizar mi CV con Curriculum Digitales Ve
             </a>
-            <a [href]="cvUrl" target="_blank" rel="noopener" class="btn btn-outline">
-              <app-icon name="filePlus" [size]="18" /> O créalo tú en nuestro editor
-            </a>
             </div>
           </div>
         }
@@ -229,7 +226,6 @@ export class AtsPage {
   areas = AREA_NAMES;
   area = this.store.user()?.profile?.area ?? AREA_NAMES[1];
   threshold = CONFIG.atsThreshold;
-  cvUrl = CONFIG.cvBuilderUrl;
   busy = signal(false);
   over = signal(false);
   error = signal('');

@@ -51,6 +51,9 @@ export const placeLabel = (v: { city: string; country?: string }) =>
 /** Link de WhatsApp con el texto listo. Sin teléfono, abre el selector de contacto. */
 export const waLink = (text: string, phone = '') => `https://wa.me/${phone}?text=${encodeURIComponent(text)}`;
 
+/** "Crear CV": el pedido lo atiende Curriculum Digitales Ve por WhatsApp. */
+export const CV_LINK = waLink('Hola, vengo de Empleate Digital y quiero crear mi currículum.', CONFIG.whatsapp);
+
 export function initials(name: string) {
   return name.split(/\s+/).slice(0, 2).map((w) => w[0]).join('').toUpperCase();
 }

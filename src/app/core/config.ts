@@ -8,13 +8,11 @@ export const CONFIG = {
   supabaseUrl: supabase.url,
   supabaseKey: supabase.key,
   /** WhatsApp de Curriculum Digitales Ve, formato internacional sin "+". */
-  whatsapp: '584120000000',
+  whatsapp: '584244577160',
   /** Tasa BCV de referencia para la demo (Bs por USD). En producción viene de una API. */
   tasaBcv: 120.5,
   /** Site key de Cloudflare Turnstile (verificación de humano). Vacía = sin verificación. La secret key va en Supabase → Authentication → Attack Protection. */
   turnstileSiteKey: '',
-  /** Editor de CVs (Curriculum Digitales Ve). */
-  cvBuilderUrl: 'https://cv.empleatedigital.com',
   /** Puntaje bajo el cual se sugiere optimizar el CV. */
   atsThreshold: 60,
   /** Valores iniciales: el admin los cambia desde su panel (tabla settings). */

@@ -1,6 +1,6 @@
 import { AREA_NAMES, CITIES, CITY_REGION, COUNTRIES, REGIONS, quoteUsd } from '../core/config';
 import { Vacancy } from '../core/models';
-import { bsFmt, fromSlug, initials, placeLabel, salary, scoreTone, slug, timeAgo } from './ui';
+import { CV_LINK, bsFmt, fromSlug, initials, placeLabel, salary, scoreTone, slug, timeAgo } from './ui';
 
 describe('helpers de UI', () => {
   it('scoreTone: 70+ alto, 60-69 medio, <60 bajo (umbral del CTA a WhatsApp)', () => {
@@ -67,5 +67,11 @@ describe('helpers de UI', () => {
     expect(COUNTRIES.length).toBe(20);
     for (const c of COUNTRIES) expect(new Set(REGIONS[c]).size).withContext(c).toBe(REGIONS[c].length);
     for (const city of CITIES) expect(REGIONS['Venezuela']).withContext(city).toContain(CITY_REGION[city]);
+  });
+});
+
+describe('CV_LINK', () => {
+  it('abre el WhatsApp de Curriculum Digitales Ve con el mensaje listo', () => {
+    expect(CV_LINK).toMatch(/^https:\/\/wa\.me\/584244577160\?text=Hola/);
   });
 });

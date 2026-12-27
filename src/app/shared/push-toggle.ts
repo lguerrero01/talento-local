@@ -35,7 +35,7 @@ import { Icon } from './icon';
 })
 export class PushToggle implements OnInit {
   store = inject(Store);
-  text = input('Te avisamos al instante cuando publiquen un empleo para tu zona y tu perfil.');
+  text = input('Te avisamos cuando publiquen un empleo para tu zona y tu perfil.');
   busy = signal(false);
 
   ngOnInit() {

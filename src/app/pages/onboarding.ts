@@ -1,17 +1,29 @@
 import { Component, inject, signal } from '@angular/core';
 import { FormsModule, NgForm } from '@angular/forms';
-import { Router } from '@angular/router';
+import { Router, RouterLink } from '@angular/router';
 import { AREA_NAMES, MODALITIES } from '../core/config';
 import { Store } from '../core/store';
 import { invalidFields } from '../shared/form';
 import { Icon } from '../shared/icon';
 import { PlaceFields } from '../shared/place-fields';
+import { PushToggle } from '../shared/push-toggle';
 
 @Component({
   selector: 'app-onboarding',
-  imports: [FormsModule, Icon, PlaceFields],
+  imports: [FormsModule, RouterLink, Icon, PlaceFields, PushToggle],
   template: `
     <div class="container form-wrap">
+      @if (saved()) {
+        <div class="card box rise">
+          <div class="title">
+            <span class="t-ic" aria-hidden="true"><app-icon name="checkCircle" [size]="22" /></span>
+            <h1>Tu perfil está listo</h1>
+          </div>
+          <p class="muted mb-0">Activa los avisos para enterarte de los empleos de tu zona sin tener que entrar a revisar.</p>
+          <app-push-toggle />
+          <a routerLink="/panel" class="btn btn-ghost btn-block btn-lg">Ir a mi panel</a>
+        </div>
+      } @else {
       <div class="card box rise">
         @if (!editing) {
           <div class="progress-steps" aria-hidden="true"><span class="on"></span><span class="on fill-in"></span></div>
@@ -61,6 +73,7 @@ import { PlaceFields } from '../shared/place-fields';
           <button class="btn btn-cta btn-block btn-lg" type="submit" [class.loading]="saving()" [disabled]="saving()"><app-icon name="bell" [size]="18" /> {{ editing ? 'Guardar cambios' : 'Activar mis alertas' }}</button>
         </form>
       </div>
+      }
     </div>
   `,
   styles: `
@@ -86,6 +99,8 @@ export class Onboarding {
   editing = !!this.p;
   invalid = '';
   saving = signal(false);
+  /** Perfil nuevo guardado: antes del panel se ofrece activar los avisos. */
+  saved = signal(false);
 
   async save(f: NgForm, e: Event) {
     this.invalid = f.invalid ? invalidFields(e) : '';
@@ -94,7 +109,11 @@ export class Onboarding {
     const err = await this.store.saveProfile({ ...f.value, city: f.value.city.trim(), years: Number(f.value.years) });
     this.saving.set(false);
     if (err) return this.store.notify(err, 'error');
-    this.store.notify(this.editing ? 'Perfil actualizado.' : '¡Listo! Te avisaremos de vacantes en tu zona.');
+    if (!this.editing) {
+      this.saved.set(true);
+      return scrollTo(0, 0);
+    }
+    this.store.notify('Perfil actualizado.');
     this.router.navigateByUrl('/panel');
   }
 }

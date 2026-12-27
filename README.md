@@ -33,6 +33,10 @@ En Supabase → Authentication → URL Configuration, agregar `https://empleated
 
 Sin site key, la app no muestra la verificación. Hacer los pasos 2 y 3 juntos: con solo uno, el login falla.
 
+### App instalable (PWA)
+
+`public/sw.js` guarda los archivos de la app (no los datos) para que abra sin conexión con la última versión vista. El botón "Descargar app" (`shared/install.ts`) está en la portada, el menú del celular y el pie de página; en iPhone muestra los pasos.
+
 ### Avisos push (app instalable)
 
 La web se instala como app (manifest + `public/sw.js`). Cada aviso de la tabla `notifications` (vacantes de la zona y el perfil, cambios de estado, mensajes) sale como push a los dispositivos que lo activaron en su panel.

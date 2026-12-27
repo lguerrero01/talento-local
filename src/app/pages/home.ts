@@ -4,6 +4,7 @@ import { Router, RouterLink } from '@angular/router';
 import { AREA_NAMES, COUNTRIES } from '../core/config';
 import { Store } from '../core/store';
 import { Icon } from '../shared/icon';
+import { InstallButton } from '../shared/install';
 import { EmptyState, JobCard, JobCardSkeleton, Score } from '../shared/ui';
 
 const AREA_ICON: Record<string, string> = {
@@ -14,7 +15,7 @@ const AREA_ICON: Record<string, string> = {
 
 @Component({
   selector: 'app-home',
-  imports: [FormsModule, RouterLink, Icon, JobCard, JobCardSkeleton, Score, EmptyState],
+  imports: [FormsModule, RouterLink, Icon, InstallButton, JobCard, JobCardSkeleton, Score, EmptyState],
   template: `
     <section class="hero">
       <div class="bg" aria-hidden="true"></div>
@@ -39,6 +40,8 @@ const AREA_ICON: Record<string, string> = {
           </label>
           <button class="btn btn-cta btn-lg" type="submit"><app-icon name="search" [size]="18" /> Buscar empleo</button>
         </form>
+
+        <app-install-button class="rise" style="--i:4" />
 
         <div class="popular rise" style="--i:4">
           <span class="small muted">Populares:</span>

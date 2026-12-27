@@ -19,6 +19,7 @@
       <a routerLink="/ats" routerLinkActive="active"><app-icon name="sparkles" [size]="18" class="mi" /> Auditor ATS</a>
       <a [href]="cvUrl" target="_blank" rel="noopener"><app-icon name="filePlus" [size]="18" class="mi" /> Crear CV</a>
       <a routerLink="/planes" routerLinkActive="active"><app-icon name="star" [size]="18" class="mi" /> Planes</a>
+      <app-install-button class="install" [block]="true" />
       <span class="sep" aria-hidden="true"></span>
       @if (store.loading()) {
         <span class="sk nav-sk"></span><span class="sk nav-sk wide"></span>
@@ -43,6 +44,8 @@
 </header>
 @if (menuOpen()) { <div class="scrim" (click)="menuOpen.set(false)" animate.leave="scrim-out"></div> }
 
+@if (offline()) { <p class="offline" role="status"><app-icon name="alert" [size]="16" /> Sin conexión. Los datos se actualizarán cuando vuelva internet.</p> }
+
 <main id="main" #main tabindex="-1">
   <router-outlet />
 </main>
@@ -56,6 +59,7 @@
         </div>
         <p>Empleo hiperlocal con auditor ATS. Vacantes reales de tu ciudad y un CV que sí pasa los filtros.</p>
         <span class="chip chip-gray"><app-icon name="shield" [size]="14" /> Pago Móvil a tasa BCV</span>
+        <app-install-button />
       </div>
       <nav aria-label="Candidatos">
         <p class="fh">Candidatos</p>

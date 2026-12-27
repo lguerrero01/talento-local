@@ -580,14 +580,14 @@ export class Store {
   }
 
   /** Solo admin (política settings_write). */
-  async saveSettings(s: Settings) {
+  async saveSettings(s: Partial<Settings>) {
     const rows = Object.entries(s).map(([key, value]) => ({ key, value }));
     // Settings no vive en db: no hace falta recargar todo.
     const { error } = await this.sb.from('settings').upsert(rows);
     const err = error ? friendly(error) : null;
     if (err) this.notify(err, 'error');
     else {
-      this.settings.set(s);
+      this.settings.update((cur) => ({ ...cur, ...s }));
       this.notify('Datos guardados.');
     }
     return err;

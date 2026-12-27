@@ -685,6 +685,27 @@ create trigger after_notification after insert on public.notifications
 create extension if not exists pg_cron;
 select cron.schedule('push-delayed', '*/10 * * * *', 'select public.push_dispatch()');
 
+-- ============ Tasa BCV automática ============
+-- Cada hora copia la tasa oficial de dolarapi.com a settings.tasaBcv. Si la API falla o responde algo raro, la función
+-- da error (queda en cron.job_run_details) y sigue vigente la última tasa guardada.
+create extension if not exists http with schema extensions;
+create or replace function public.refresh_tasa_bcv() returns numeric
+language plpgsql security definer set search_path = public, extensions as $$
+declare
+  res record;
+  tasa numeric;
+begin
+  select status, content into res from http_get('https://ve.dolarapi.com/v1/dolares/oficial');
+  if res.status is distinct from 200 then raise exception 'dolarapi respondió %', res.status; end if;
+  tasa := (res.content::jsonb ->> 'promedio')::numeric;
+  if tasa is null or tasa <= 0 then raise exception 'dolarapi sin tasa válida: %', left(res.content, 200); end if;
+  insert into settings (key, value) values ('tasaBcv', to_jsonb(tasa))
+  on conflict (key) do update set value = excluded.value;
+  return tasa;
+end $$;
+revoke execute on function public.refresh_tasa_bcv() from public, anon, authenticated;
+select cron.schedule('tasa-bcv', '5 * * * *', 'select public.refresh_tasa_bcv()');
+
 -- ============ Realtime ============
 do $$
 declare t text;

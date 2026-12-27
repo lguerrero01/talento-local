@@ -19,7 +19,7 @@ Quien se registre con el correo de admin definido en el trigger `handle_new_user
 
 ## Configuración
 
-Los datos de Pago Móvil, el WhatsApp y la tasa BCV los edita el admin en su panel ("Datos de cobro", tabla `settings`). Los de `src/app/core/config.ts` son solo los iniciales.
+Los datos de Pago Móvil y el WhatsApp los edita el admin en su panel ("Datos de cobro", tabla `settings`). La tasa BCV se actualiza sola: un cron de la base la lee cada hora de [dolarapi.com](https://ve.dolarapi.com) (`refresh_tasa_bcv` en `schema.sql`). Si la API falla, queda la última tasa guardada y el admin puede corregirla a mano. Los de `src/app/core/config.ts` son solo los iniciales.
 
 ### Recuperar contraseña
 

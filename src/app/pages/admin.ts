@@ -100,7 +100,8 @@ import { Avatar, EmptyState, bsFmt, dateTime } from '../shared/ui';
         </div>
         <div class="field">
           <label for="s-bcv">Tasa BCV (Bs por USD)</label>
-          <input id="s-bcv" class="input" type="number" step="0.01" min="0.01" name="tasaBcv" [ngModel]="st.tasaBcv" required />
+          <input id="s-bcv" class="input" type="number" step="any" min="0.01" name="tasaBcv" [ngModel]="st.tasaBcv" required />
+          <span class="hint">Se actualiza sola cada hora con la tasa oficial. Si la cambias a mano, dura hasta la próxima actualización.</span>
         </div>
         <div class="full row"><button class="btn btn-primary" type="submit" [class.loading]="savingSettings()" [disabled]="savingSettings()"><app-icon name="check" [size]="16" /> Guardar datos</button></div>
       </form>
@@ -259,7 +260,10 @@ export class Admin {
     if (f.invalid) return this.store.notify('Revisa los datos: los de Pago Móvil son obligatorios, los correos deben ser válidos, el usuario paypal.me va sin enlace y el WhatsApp va solo con números.', 'error');
     const { pagoMovil, zinli, binance, paypal, whatsapp, tasaBcv } = f.value;
     this.savingSettings.set(true);
-    await this.store.saveSettings({ pagoMovil, zinli, binance, paypal, whatsapp, tasaBcv: Number(tasaBcv) });
+    // La tasa solo se guarda si el admin la tocó: un formulario abierto hace rato no debe pisar la automática.
+    const tasa = f.controls['tasaBcv'].dirty ? { tasaBcv: Number(tasaBcv) } : {};
+    const err = await this.store.saveSettings({ pagoMovil, zinli, binance, paypal, whatsapp, ...tasa });
+    if (!err) f.form.markAsPristine();
     this.savingSettings.set(false);
   }
 

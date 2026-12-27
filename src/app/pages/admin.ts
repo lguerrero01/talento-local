@@ -1,9 +1,17 @@
 import { Component, computed, inject, linkedSignal, signal } from '@angular/core';
 import { FormsModule, NgForm } from '@angular/forms';
-import { PAY_METHOD_NAMES } from '../core/config';
+import { CITY_REGION, DEFAULT_COUNTRY, PAY_METHOD_NAMES } from '../core/config';
+import { Place } from '../core/models';
 import { Store } from '../core/store';
 import { Icon } from '../shared/icon';
 import { Avatar, EmptyState, bsFmt, dateTime } from '../shared/ui';
+
+/** País y estado para mostrar. Los registros viejos solo tienen ciudad: eran de Venezuela y el estado sale de la lista. */
+const placeOf = (p?: Place) => ({
+  country: p ? p.country || DEFAULT_COUNTRY : '—',
+  region: p?.region || CITY_REGION[p?.city ?? ''] || '—',
+  city: p?.city || '—',
+});
 
 @Component({
   selector: 'app-admin',
@@ -127,16 +135,38 @@ import { Avatar, EmptyState, bsFmt, dateTime } from '../shared/ui';
         </table>
       </div>
 
+      <h2 class="h">Candidatos</h2>
+      <div class="card table-wrap">
+        <table>
+          <thead><tr><th scope="col">Candidato</th><th scope="col">País</th><th scope="col">Estado</th><th scope="col">Ciudad</th><th scope="col">Área</th><th scope="col">Registro</th></tr></thead>
+          <tbody>
+            @for (c of candidates(); track c.id) {
+              <tr>
+                <td><b>{{ c.name }}</b><span class="xs muted block">{{ c.email }}</span></td>
+                @if (c.profile) {
+                  <td>{{ c.place.country }}</td><td>{{ c.place.region }}</td><td>{{ c.place.city }}</td><td>{{ c.profile.area }}</td>
+                } @else {
+                  <td colspan="4" class="muted">No completó su perfil</td>
+                }
+                <td>{{ dateTime(c.createdAt) }}</td>
+              </tr>
+            } @empty {
+              <tr><td colspan="6" class="muted center empty-row">Aún no hay candidatos registrados.</td></tr>
+            }
+          </tbody>
+        </table>
+      </div>
+
       <h2 class="h">Empresas</h2>
       <div class="card table-wrap">
         <table>
-          <thead><tr><th scope="col">Empresa</th><th scope="col">RIF</th><th scope="col">Ciudad</th><th scope="col">Plan</th><th scope="col">Sello</th></tr></thead>
+          <thead><tr><th scope="col">Empresa</th><th scope="col">RIF</th><th scope="col">País</th><th scope="col">Estado</th><th scope="col">Ciudad</th><th scope="col">Plan</th><th scope="col">Sello</th></tr></thead>
           <tbody>
             @for (c of companies(); track c.id) {
               <tr>
                 <td><b>{{ c.company?.name || c.name }}</b><span class="xs muted block">{{ c.email }}</span></td>
                 <td class="mono">{{ c.company?.rif || '—' }}</td>
-                <td>{{ c.company?.city || '—' }}</td>
+                <td>{{ c.place.country }}</td><td>{{ c.place.region }}</td><td>{{ c.place.city }}</td>
                 <td>{{ store.planInfo(c.plan)?.name ?? c.plan }}</td>
                 <td>
                   @if (c.company?.verified) {
@@ -147,7 +177,7 @@ import { Avatar, EmptyState, bsFmt, dateTime } from '../shared/ui';
                 </td>
               </tr>
             } @empty {
-              <tr><td colspan="5" class="muted center empty-row">Aún no hay empresas registradas.</td></tr>
+              <tr><td colspan="7" class="muted center empty-row">Aún no hay empresas registradas.</td></tr>
             }
           </tbody>
         </table>
@@ -244,8 +274,14 @@ export class Admin {
   pending = computed(() => this.payments().filter((p) => p.status === 'pendiente'));
   done = computed(() => this.payments().filter((p) => p.status !== 'pendiente'));
 
+  /** Los más nuevos primero. */
+  candidates = computed(() =>
+    this.store.db().users.filter((u) => u.role === 'candidato').sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+      .map((u) => ({ ...u, place: placeOf(u.profile) })),
+  );
   companies = computed(() =>
-    this.store.db().users.filter((u) => u.role === 'empresa').sort((a, b) => (a.company?.name ?? a.name).localeCompare(b.company?.name ?? b.name)),
+    this.store.db().users.filter((u) => u.role === 'empresa').sort((a, b) => (a.company?.name ?? a.name).localeCompare(b.company?.name ?? b.name))
+      .map((u) => ({ ...u, place: placeOf(u.company) })),
   );
   vacancies = computed(() => {
     const now = Date.now();

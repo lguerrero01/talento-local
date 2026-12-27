@@ -3,6 +3,7 @@ import { FormsModule, NgForm } from '@angular/forms';
 import { Router } from '@angular/router';
 import { AREA_NAMES, MODALITIES } from '../core/config';
 import { Store } from '../core/store';
+import { invalidFields } from '../shared/form';
 import { Icon } from '../shared/icon';
 import { PlaceFields } from '../shared/place-fields';
 
@@ -24,7 +25,7 @@ import { PlaceFields } from '../shared/place-fields';
         </div>
         <p class="muted mb-0">Con estos datos te avisamos apenas una empresa publique una vacante en tu zona que encaje contigo.</p>
 
-        <form class="stack" #f="ngForm" (ngSubmit)="save(f)">
+        <form class="stack" #f="ngForm" (ngSubmit)="save(f, $event)">
           <app-place-fields [value]="p" />
           <div class="field">
             <label for="area">Área profesional</label>
@@ -56,7 +57,7 @@ import { PlaceFields } from '../shared/place-fields';
               }
             </div>
           </fieldset>
-          @if (invalid) { <p class="error mb-0" role="alert">Elige tu país, estado, ciudad y área.</p> }
+          @if (invalid) { <p class="error mb-0" role="alert">{{ invalid }}</p> }
           <button class="btn btn-cta btn-block btn-lg" type="submit" [class.loading]="saving()" [disabled]="saving()"><app-icon name="bell" [size]="18" /> {{ editing ? 'Guardar cambios' : 'Activar mis alertas' }}</button>
         </form>
       </div>
@@ -83,12 +84,12 @@ export class Onboarding {
   modalities = MODALITIES;
   p = this.store.user()?.profile;
   editing = !!this.p;
-  invalid = false;
+  invalid = '';
   saving = signal(false);
 
-  async save(f: NgForm) {
-    this.invalid = !!f.invalid;
-    if (f.invalid) return;
+  async save(f: NgForm, e: Event) {
+    this.invalid = f.invalid ? invalidFields(e) : '';
+    if (f.invalid) return f.control.markAllAsTouched();
     this.saving.set(true);
     const err = await this.store.saveProfile({ ...f.value, city: f.value.city.trim(), years: Number(f.value.years) });
     this.saving.set(false);

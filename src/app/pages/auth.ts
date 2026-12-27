@@ -4,6 +4,7 @@ import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { Role } from '../core/models';
 import { Store } from '../core/store';
 import { Captcha } from '../shared/captcha';
+import { invalidFields } from '../shared/form';
 import { Icon } from '../shared/icon';
 import { PlaceFields } from '../shared/place-fields';
 
@@ -113,7 +114,7 @@ import { PlaceFields } from '../shared/place-fields';
               <button type="button" role="tab" [attr.aria-selected]="role() === 'candidato'" [class.on]="role() === 'candidato'" (click)="role.set('candidato')"><app-icon name="user" [size]="18" /> Busco empleo</button>
               <button type="button" role="tab" [attr.aria-selected]="role() === 'empresa'" [class.on]="role() === 'empresa'" (click)="role.set('empresa')"><app-icon name="building" [size]="18" /> Soy empresa</button>
             </div>
-            <form class="stack" #f="ngForm" (ngSubmit)="register(f)">
+            <form class="stack" #f="ngForm" (ngSubmit)="register(f, $event)">
               @if (role() === 'empresa') {
                 <div class="field rise">
                   <label for="cname">Nombre de la empresa</label>
@@ -135,7 +136,8 @@ import { PlaceFields } from '../shared/place-fields';
               </div>
               <div class="field">
                 <label for="phone">Teléfono</label>
-                <input id="phone" class="input" type="tel" name="phone" ngModel required pattern="[0-9+\\-\\s]{10,15}" placeholder="0412-123-4567" autocomplete="tel" />
+                <input id="phone" class="input" type="tel" name="phone" ngModel required pattern="([+\\(\\)\\.\\s\\-]*[0-9]){10,15}[\\(\\)\\.\\s\\-]*" placeholder="0412-123-4567" autocomplete="tel" />
+                <span class="hint">Con código de área: 0412-123-4567 o +58 412 123 4567.</span>
               </div>
               <div class="field">
                 <label for="rpass">Contraseña</label>
@@ -230,7 +232,8 @@ export class Auth {
   private async submit(action: () => Promise<string | null>, done = () => this.goHome()) {
     this.busy.set(true);
     this.error.set('');
-    const err = await action();
+    // Pase lo que pase, el botón se libera: si no, el formulario queda pegado.
+    const err = await action().catch(() => 'Algo salió mal. Intenta de nuevo.');
     this.busy.set(false);
     this.captchaBox()?.reset();
     if (err) return this.error.set(err);
@@ -243,17 +246,17 @@ export class Auth {
     this.submit(() => this.store.login(f.value.email, f.value.password, this.token));
   }
 
-  register(f: NgForm) {
+  register(f: NgForm, e: Event) {
     if (f.invalid) {
       f.control.markAllAsTouched();
-      return this.error.set('Revisa los campos: todos son obligatorios y el teléfono debe tener 10 dígitos o más.');
+      return this.error.set(invalidFields(e));
     }
     if (this.needsCaptcha()) return;
     const v = f.value;
     this.submit(
       () =>
         this.store.register({
-          name: v.name, email: v.email, phone: v.phone, password: v.password, role: this.role(),
+          name: v.name, email: v.email, phone: v.phone.trim(), password: v.password, role: this.role(),
           company: this.role() === 'empresa' ? { name: v.companyName, rif: v.rif, country: v.country, region: v.region, city: v.city.trim() } : undefined,
         }, this.token),
       () => this.goHome('¡Cuenta creada!'),

@@ -24,6 +24,7 @@ let uid = 0;
       <div class="field">
         <label [for]="id + 'r'">{{ regionLabel() }}</label>
         <select [id]="id + 'r'" class="select" name="region" [ngModel]="region()" (ngModelChange)="region.set($event)" required>
+          <option value="" disabled>Elige una opción</option>
           @for (r of regions(); track r) { <option [value]="r">{{ r }}</option> }
         </select>
       </div>

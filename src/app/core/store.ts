@@ -104,7 +104,17 @@ const ERRORS: Record<string, string> = {
   '23505': 'Ya te postulaste a esta vacante.', // única postulación por vacante
 };
 /** Traduce los errores por código; los de los triggers ya vienen en español. */
-const friendly = (e: SbError) => ERRORS[e.code ?? ''] ?? e.message;
+const friendly = (e: SbError) =>
+  ERRORS[e.code ?? ''] ?? (/fetch|load failed|network|abort/i.test(e.message) ? 'La conexión falló o está muy lenta. Revisa tu internet e intenta de nuevo.' : e.message);
+
+const TIMEOUT_MS = 20_000;
+/** fetch con límite de tiempo: en una red móvil colgada la app avisa en vez de esperar para siempre. Los archivos (storage) van sin límite. */
+const timedFetch: typeof fetch = (input, init) => {
+  if (String(input instanceof Request ? input.url : input).includes('/storage/v1/')) return fetch(input, init);
+  const ctl = new AbortController();
+  setTimeout(() => ctl.abort(), TIMEOUT_MS);
+  return fetch(input, { ...init, signal: ctl.signal });
+};
 
 /**
  * Datos de la app sobre Supabase. Las reglas de negocio sensibles (límites de plan,
@@ -115,6 +125,7 @@ export class Store {
   // El lock por Navigator LockManager falla con zone.js; una sola pestaña de app no lo necesita.
   private readonly sb = createClient(CONFIG.supabaseUrl, CONFIG.supabaseKey, {
     auth: { lock: async (_name, _timeout, fn) => fn() },
+    global: { fetch: timedFetch },
   });
   readonly db = signal<Db>(EMPTY);
   private readonly sessionId = signal<string | null>(null);
@@ -178,7 +189,8 @@ export class Store {
     this.listen(id);
     this.loading.set(true);
     // Al empezar cualquier sesión (contraseña, confirmación por correo, OAuth) se reclama el escaneo de visitante.
-    const pending = (this.pending = this.refresh().then(() => (id ? this.claimGuestAts() : undefined)).finally(() => {
+    // Va aparte: subir ese CV puede tardar y no debe frenar el registro ni la entrada.
+    const pending = (this.pending = this.refresh().then(() => { if (id) void this.claimGuestAts(); }).finally(() => {
       if (this.pending === pending) this.loading.set(false);
     }));
     return pending;
@@ -290,7 +302,7 @@ export class Store {
     if (error) return friendly(error);
     if (!res.session) return 'Revisa tu correo para confirmar la cuenta y luego entra.';
     await this.setSession(res.session.user.id);
-    return null;
+    return this.user() ? null : 'Tu cuenta ya está creada, pero la conexión falló al abrirla. Recarga la página para continuar.';
   }
 
   /** Manda el enlace para elegir una contraseña nueva: abre /restablecer con una sesión de recuperación. */
